@@ -5,7 +5,7 @@ import {
 	validateExpression,
 	evaluateParameterGraph,
 	isValidParameterName,
-	renameParameterInExpression,
+	renameParametersInExpression,
 	type SketchParameter,
 	type ParameterGraphResult,
 } from '../math/expression';
@@ -89,28 +89,13 @@ export function updateSketchParameter(
 			existing.name = newName;
 			sketch.parameters.set(newName, existing);
 
-			// Rename in other parameters and constraint expressions
+			const renames = new Map([[name, newName]]);
 			for (const other of sketch.parameters.values()) {
 				if (other.name !== newName) {
-					other.expression = renameParameterInExpression(other.expression, name, newName);
+					other.expression = renameParametersInExpression(other.expression, renames);
 				}
 			}
-			for (const c of sketch.constraints.values()) {
-				if (c.expression) {
-					c.expression = renameParameterInExpression(c.expression, name, newName);
-				}
-				if (c instanceof RectangularPatternConstraint) {
-					if (c.distance1Expression) {
-						c.distance1Expression = renameParameterInExpression(c.distance1Expression, name, newName);
-					}
-					if (c.distance2Expression) {
-						c.distance2Expression = renameParameterInExpression(c.distance2Expression, name, newName);
-					}
-				}
-				if (c instanceof CircularPatternConstraint && c.totalAngleExpression) {
-					c.totalAngleExpression = renameParameterInExpression(c.totalAngleExpression, name, newName);
-				}
-			}
+			renameConstraintExpressions(sketch, renames);
 		}
 		recomputeParametersAndConstraints(sketch, false);
 		return { success: true };
@@ -131,6 +116,72 @@ export function deleteSketchParameter(sketch: SketchDocument, name: string): { s
 	} finally {
 		sketch.commitTransaction(false);
 	}
+}
+
+export type ParameterDefinition = Pick<SketchParameter, 'name' | 'expression' | 'comment'> & { id?: string };
+
+function renameConstraintExpressions(sketch: SketchDocument, renames: ReadonlyMap<string, string>): void {
+	if (!renames.size) return;
+	for (const constraint of sketch.constraints.values()) {
+		if (constraint.expression) {
+			constraint.expression = renameParametersInExpression(constraint.expression, renames);
+		}
+		if (constraint instanceof RectangularPatternConstraint) {
+			if (constraint.distance1Expression) {
+				constraint.distance1Expression = renameParametersInExpression(constraint.distance1Expression, renames);
+			}
+			if (constraint.distance2Expression) {
+				constraint.distance2Expression = renameParametersInExpression(constraint.distance2Expression, renames);
+			}
+		}
+		if (constraint instanceof CircularPatternConstraint && constraint.totalAngleExpression) {
+			constraint.totalAngleExpression = renameParametersInExpression(constraint.totalAngleExpression, renames);
+		}
+	}
+}
+
+export function applySketchParameters(
+	sketch: SketchDocument,
+	definitions: readonly ParameterDefinition[],
+	renames: ReadonlyMap<string, string>
+): void {
+	const existing = sketch.getAllParameters();
+	if (
+		definitions.length === existing.length &&
+		definitions.every((definition, index) => {
+			const current = existing[index];
+			return (
+				definition.id === current.id &&
+				definition.name === current.name &&
+				definition.expression === current.expression &&
+				(definition.comment ?? '') === (current.comment ?? '')
+			);
+		})
+	)
+		return;
+
+	const ids = new Set(existing.map(parameter => parameter.id));
+	const previous = new Map(existing.map(parameter => [parameter.id, parameter.value]));
+	sketch.beginTransaction();
+	try {
+		sketch.parameters.clear();
+		for (const definition of definitions) {
+			let id = definition.id;
+			if (id === undefined) {
+				do {
+					id = sketch.nextId('Param');
+				} while (ids.has(id));
+				ids.add(id);
+			}
+			sketch.parameters.set(definition.name, { ...definition, id, value: previous.get(id) ?? 0 });
+		}
+		renameConstraintExpressions(sketch, renames);
+		recomputeParametersAndConstraints(sketch);
+	} catch (error) {
+		sketch.rollbackTransaction();
+		throw error;
+	}
+	sketch.commitTransaction(false);
 }
 
 export function recomputeParametersAndConstraints(

@@ -528,22 +528,27 @@ export interface ParameterGraphResult {
 	order: string[];
 }
 
+type ParameterExpression = Pick<SketchParameter, 'name' | 'expression'>;
+
 /**
  * Evaluates all parameters in topological dependency order and detects circular dependencies.
  */
 export function evaluateParameterGraph(
-	parameters: Map<string, SketchParameter> | SketchParameter[]
+	parameters: ReadonlyMap<string, ParameterExpression> | ParameterExpression[]
 ): ParameterGraphResult {
 	const paramList = Array.isArray(parameters) ? parameters : Array.from(parameters.values());
-	const paramMap = new Map<string, SketchParameter>();
+	const paramMap = new Map<string, ParameterExpression>();
 	for (const p of paramList) {
 		paramMap.set(p.name, p);
 	}
 
 	const adj = new Map<string, Set<string>>();
 	for (const p of paramList) {
-		const deps = extractVariables(p.expression);
-		adj.set(p.name, deps);
+		try {
+			adj.set(p.name, extractVariables(p.expression));
+		} catch {
+			// The evaluation below reports invalid syntax for this parameter.
+		}
 	}
 
 	const values = new Map<string, number>();
@@ -661,8 +666,11 @@ export function parseNumericOrExpression(text: string, fallback: number, scope?:
  * Safely replaces a parameter identifier in an expression string when a parameter is renamed.
  */
 export function renameParameterInExpression(expr: string, oldName: string, newName: string): string {
-	const regex = new RegExp(`\\b${oldName}\\b`, 'g');
-	return expr.replace(regex, newName);
+	return renameParametersInExpression(expr, new Map([[oldName, newName]]));
+}
+
+export function renameParametersInExpression(expr: string, renames: ReadonlyMap<string, string>): string {
+	return expr.replace(/\b[a-zA-Z_][a-zA-Z0-9_]*\b/g, name => renames.get(name) ?? name);
 }
 
 /**

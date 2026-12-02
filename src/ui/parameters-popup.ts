@@ -1,77 +1,36 @@
+import {
+	evaluateParameterGraph,
+	isValidParameterName,
+	renameParametersInExpression,
+	type SketchParameter,
+} from '../math/expression';
+import { applySketchParameters, type ParameterDefinition } from '../model/parameterOperations';
 import type { SketchDocument } from '../model/sketch';
-import { isValidParameterName } from '../math/expression';
 import { ICONS } from './icons';
 
-interface DraftParameterRow {
-	name: string;
-	expression: string;
-	comment: string;
+interface ParameterRow {
+	original?: SketchParameter;
+	name: HTMLInputElement;
+	expression: HTMLInputElement;
+	comment: HTMLInputElement;
+	value: HTMLTableCellElement;
 }
 
 export class ParametersPopup {
-	private container: HTMLElement;
-	private sketch: SketchDocument;
-	private isOpen = false;
-	private draftRow: DraftParameterRow | null = null;
+	private readonly sketch: SketchDocument;
+	private readonly container = document.createElement('dialog');
+	private readonly table: HTMLTableSectionElement;
+	private readonly rows = new Map<HTMLTableRowElement, ParameterRow>();
 
 	constructor(sketch: SketchDocument) {
 		this.sketch = sketch;
-
-		this.container = document.createElement('div');
-		this.container.className = 'param-modal-backdrop hidden';
-		document.body.appendChild(this.container);
-
-		this.render();
-		this.setupEvents();
-
-		// Subscribe to sketch changes to update parameters list if undo/redo happens
-		this.sketch.onChange(() => {
-			if (this.isOpen && !this.isEditingInput() && !this.draftRow) {
-				this.renderTableContent();
-			}
-		});
-	}
-
-	private isEditingInput(): boolean {
-		const active = document.activeElement;
-		return active instanceof HTMLInputElement && this.container.contains(active);
-	}
-
-	public show(): void {
-		this.isOpen = true;
-		this.container.classList.remove('hidden');
-		this.sketch.recomputeParametersAndConstraints(false);
-		this.renderTableContent();
-	}
-
-	public hide(): void {
-		if (this.draftRow) {
-			if (this.draftRow.name.trim() && this.draftRow.expression.trim()) {
-				this.commitDraftRow();
-			} else {
-				this.draftRow = null;
-			}
-		}
-		this.isOpen = false;
-		this.container.classList.add('hidden');
-	}
-
-	public toggle(): void {
-		if (this.isOpen) {
-			this.hide();
-		} else {
-			this.show();
-		}
-	}
-
-	private render(): void {
+		this.container.className = 'param-modal-backdrop';
+		this.container.setAttribute('aria-labelledby', 'param-modal-title');
 		this.container.innerHTML = `
-			<div class="param-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="param-modal-title">
+			<form class="param-modal-dialog">
 				<div class="param-modal-header">
 					<div class="param-modal-title-wrap">
-						<div class="param-modal-icon">
-							${ICONS.parameters}
-						</div>
+						<div class="param-modal-icon">${ICONS.parameters}</div>
 						<h2 id="param-modal-title" class="param-modal-title">Parameters</h2>
 					</div>
 					<button type="button" class="btn-modal-close" id="btn-close-param-modal" title="Close (Esc)" aria-label="Close">
@@ -94,300 +53,143 @@ export class ParametersPopup {
 									<th style="width: 8%; text-align: center;"></th>
 								</tr>
 							</thead>
-							<tbody id="param-table-body">
-								<!-- Populated dynamically -->
-							</tbody>
+							<tbody id="param-table-body"></tbody>
 						</table>
-					</div>
-
-					<div class="param-syntax-hint">
-						<strong>Tip:</strong> Expressions support <code>+ - * / ^ ( )</code>, functions (<code>sin</code>, <code>cos</code>, <code>tan</code>, <code>sqrt</code>, <code>min</code>, <code>max</code>), constants (<code>pi</code>, <code>e</code>), and units (<code>mm</code>, <code>cm</code>, <code>m</code>, <code>in</code>, <code>deg</code>, <code>rad</code>).
 					</div>
 				</div>
 
 				<div class="param-modal-footer">
-					<button type="button" class="btn-param-action primary" id="btn-add-param">Add Parameter</button>
-					<button type="button" class="btn-param-action" id="btn-close-param-footer">Done</button>
+					<button type="button" class="btn-param-action" id="btn-add-param">Add Parameter</button>
+					<div class="param-modal-actions">
+						<button type="button" class="btn-param-action" id="btn-cancel-param">Cancel</button>
+						<button type="submit" class="btn-param-action primary" id="btn-apply-param">Apply</button>
+					</div>
 				</div>
-			</div>
+			</form>
 		`;
+		this.table = this.container.querySelector('tbody')!;
+		const form = this.container.querySelector('form')!;
+		form.addEventListener('submit', event => {
+			event.preventDefault();
+			const draft = this.readDraft();
+			if (!draft) {
+				form.reportValidity();
+				return;
+			}
+			applySketchParameters(this.sketch, draft.definitions, draft.renames);
+			this.container.close();
+		});
+		this.container.querySelector('#btn-add-param')!.addEventListener('click', () => this.addRow().name.focus());
+		this.container.querySelectorAll('#btn-close-param-modal, #btn-cancel-param').forEach(button => {
+			button.addEventListener('click', () => this.container.close());
+		});
+		this.table.addEventListener('input', () => this.preview());
+		this.container.addEventListener('pointermove', event => event.stopPropagation());
+		this.container.addEventListener('mousemove', event => event.stopPropagation());
+		this.container.addEventListener('keydown', event => {
+			event.stopPropagation();
+			if (event.code === 'KeyP' && (event.metaKey || event.ctrlKey)) {
+				event.preventDefault();
+				this.container.close();
+			}
+		});
+		this.setupDragging();
+		document.body.append(this.container);
 	}
 
-	private renderTableContent(): void {
-		const tbody = this.container.querySelector<HTMLElement>('#param-table-body');
-		if (!tbody) return;
-
-		const params = this.sketch.getAllParameters();
-		if (params.length === 0 && !this.draftRow) {
-			tbody.innerHTML = '';
+	public toggle(): void {
+		if (this.container.open) {
+			this.container.close();
 			return;
 		}
-
-		// Pure evaluation: does NOT trigger notify() or solver solve, preventing infinite loops
-		const evalResult = this.sketch.evaluateParameterGraph();
-
-		const renderRow = (opts: {
-			rowAttr: string;
-			name: string;
-			expression: string;
-			valueHtml: string;
-			comment: string;
-			hasError?: boolean;
-			deleteTitle: string;
-			deleteIcon: string;
-		}) => {
-			const errClass = opts.hasError ? ' error' : '';
-			return `
-				<tr ${opts.rowAttr}>
-					<td>
-						<input type="text" class="param-cell-input param-name-input${errClass}" value="${opts.name}" spellcheck="false" autocomplete="off" />
-					</td>
-					<td>
-						<input type="text" class="param-cell-input param-expr-input${errClass}" value="${opts.expression}" spellcheck="false" autocomplete="off" />
-					</td>
-					${opts.valueHtml}
-					<td>
-						<input type="text" class="param-cell-input param-comment-input" value="${opts.comment}" spellcheck="false" autocomplete="off" />
-					</td>
-					<td style="text-align: center;">
-						<button type="button" class="btn-param-row-delete" title="${opts.deleteTitle}" aria-label="${opts.deleteTitle}">
-							${opts.deleteIcon}
-						</button>
-					</td>
-				</tr>
-			`;
-		};
-
-		const committedRowsHtml = params
-			.map(p => {
-				const errorMsg = evalResult.errors.get(p.name);
-				const hasError = !!errorMsg;
-				const displayVal = hasError
-					? `<span class="param-val-error" title="${errorMsg}">! Error</span>`
-					: Number.isInteger(p.value)
-						? p.value.toFixed(1)
-						: Number(p.value.toFixed(2)).toString();
-
-				return renderRow({
-					rowAttr: `data-param-name="${p.name}"`,
-					name: p.name,
-					expression: p.expression,
-					valueHtml: `<td class="param-cell-value">${displayVal}</td>`,
-					comment: p.comment || '',
-					hasError,
-					deleteTitle: 'Delete parameter',
-					deleteIcon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`,
-				});
-			})
-			.join('');
-
-		const draftRowHtml = this.draftRow
-			? renderRow({
-					rowAttr: 'data-draft="true"',
-					name: this.draftRow.name,
-					expression: this.draftRow.expression,
-					valueHtml: `<td class="param-cell-value" style="color: var(--text-muted); font-weight: normal;">—</td>`,
-					comment: this.draftRow.comment,
-					deleteTitle: 'Cancel',
-					deleteIcon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
-				})
-			: '';
-
-		tbody.innerHTML = committedRowsHtml + draftRowHtml;
-
-		this.bindRowEvents();
+		this.rows.clear();
+		this.table.replaceChildren();
+		for (const parameter of this.sketch.getAllParameters()) this.addRow(parameter);
+		this.preview();
+		this.container.showModal();
 	}
 
-	private bindRowEvents(): void {
-		// 1. Existing committed rows
-		const committedRows = this.container.querySelectorAll<HTMLTableRowElement>('#param-table-body tr[data-param-name]');
-
-		committedRows.forEach(row => {
-			const origName = row.getAttribute('data-param-name') || '';
-			const nameInput = row.querySelector<HTMLInputElement>('.param-name-input');
-			const exprInput = row.querySelector<HTMLInputElement>('.param-expr-input');
-			const commentInput = row.querySelector<HTMLInputElement>('.param-comment-input');
-			const deleteBtn = row.querySelector<HTMLButtonElement>('.btn-param-row-delete');
-
-			const paramObj = this.sketch.getParameter(origName);
-			const origExpr = paramObj?.expression ?? '';
-			const origComment = paramObj?.comment ?? '';
-
-			const applyRowUpdate = (isRenaming = false) => {
-				if (!nameInput || !exprInput || !commentInput) return;
-				const newName = nameInput.value.trim();
-				const newExpr = exprInput.value.trim();
-				const newComment = commentInput.value.trim();
-
-				// If nothing changed, do not push history or trigger unnecessary re-solve
-				if (newName === origName && newExpr === origExpr && newComment === origComment) {
-					return;
-				}
-
-				if (!newName) {
-					nameInput.classList.add('error');
-					return;
-				}
-
-				if (isRenaming && newName !== origName) {
-					const check = isValidParameterName(newName);
-					if (!check.isValid) {
-						nameInput.classList.add('error');
-						nameInput.title = check.error || 'Invalid name';
-						return;
-					}
-				}
-
-				const res = this.sketch.updateParameter(origName, newName, newExpr, newComment);
-				if (res.success) {
-					this.renderTableContent();
-				} else {
-					nameInput.classList.add('error');
-					nameInput.title = res.error || 'Error';
-				}
-			};
-
-			nameInput?.addEventListener('keydown', e => {
-				if (e.key === 'Enter') {
-					e.preventDefault();
-					exprInput?.focus();
-					exprInput?.select();
-				}
-			});
-
-			nameInput?.addEventListener('blur', () => {
-				if (nameInput.value.trim() !== origName) {
-					applyRowUpdate(true);
-				}
-			});
-
-			for (const inp of [exprInput, commentInput]) {
-				inp?.addEventListener('keydown', e => {
-					if (e.key === 'Enter') {
-						e.preventDefault();
-						applyRowUpdate(false);
-						inp.blur();
-					}
-				});
-				inp?.addEventListener('blur', () => {
-					applyRowUpdate(false);
-				});
-			}
-
-			// Prevent input blur before click event registers on delete button
-			deleteBtn?.addEventListener('mousedown', e => {
-				e.preventDefault();
-			});
-
-			deleteBtn?.addEventListener('click', e => {
-				e.stopPropagation();
-				this.sketch.deleteParameter(origName);
-				this.renderTableContent();
-			});
+	private addRow(parameter?: SketchParameter): ParameterRow {
+		const row = this.table.insertRow();
+		const field = (label: string, className: string, value = '') => {
+			const input = document.createElement('input');
+			input.classList.add('param-cell-input', className);
+			input.setAttribute('aria-label', label);
+			input.spellcheck = false;
+			input.autocomplete = 'off';
+			input.value = value;
+			row.insertCell().append(input);
+			return input;
+		};
+		const name = field('Name', 'param-name-input', parameter?.name);
+		const expression = field('Expression', 'param-expr-input', parameter?.expression);
+		const value = row.insertCell();
+		value.className = 'param-cell-value';
+		const comment = field('Comment', 'param-comment-input', parameter?.comment);
+		const remove = document.createElement('button');
+		remove.type = 'button';
+		remove.className = 'btn-param-row-delete';
+		remove.title = 'Delete parameter';
+		remove.setAttribute('aria-label', remove.title);
+		remove.innerHTML = ICONS.delete;
+		remove.addEventListener('click', () => {
+			this.rows.delete(row);
+			row.remove();
+			this.preview();
 		});
-
-		// 2. Draft row (newly added parameter awaiting input)
-		const draftRowEl = this.container.querySelector<HTMLTableRowElement>('tr[data-draft="true"]');
-		if (draftRowEl && this.draftRow) {
-			const nameInp = draftRowEl.querySelector<HTMLInputElement>('.param-name-input');
-			const exprInp = draftRowEl.querySelector<HTMLInputElement>('.param-expr-input');
-			const commentInp = draftRowEl.querySelector<HTMLInputElement>('.param-comment-input');
-			const deleteBtn = draftRowEl.querySelector<HTMLButtonElement>('.btn-param-row-delete');
-
-			nameInp?.addEventListener('input', () => {
-				if (this.draftRow) this.draftRow.name = nameInp.value;
-				nameInp.classList.remove('error');
-			});
-
-			nameInp?.addEventListener('keydown', e => {
-				if (e.key === 'Enter') {
-					e.preventDefault();
-					exprInp?.focus();
-					exprInp?.select();
-				}
-			});
-
-			exprInp?.addEventListener('input', () => {
-				if (this.draftRow) this.draftRow.expression = exprInp.value;
-				exprInp.classList.remove('error');
-			});
-
-			for (const inp of [exprInp, commentInp]) {
-				inp?.addEventListener('keydown', e => {
-					if (e.key === 'Enter') {
-						e.preventDefault();
-						this.commitDraftRow();
-					}
-				});
-			}
-
-			commentInp?.addEventListener('input', () => {
-				if (this.draftRow) this.draftRow.comment = commentInp.value;
-			});
-
-			deleteBtn?.addEventListener('mousedown', e => {
-				e.preventDefault();
-			});
-
-			deleteBtn?.addEventListener('click', e => {
-				e.stopPropagation();
-				this.draftRow = null;
-				this.renderTableContent();
-			});
-
-			const handleDraftBlur = () => {
-				setTimeout(() => {
-					const active = document.activeElement;
-					const currentDraftEl = this.container.querySelector('tr[data-draft="true"]');
-					if (currentDraftEl && !currentDraftEl.contains(active)) {
-						if (this.draftRow) {
-							const name = this.draftRow.name.trim();
-							const expr = this.draftRow.expression.trim();
-							if (!name && !expr) {
-								this.draftRow = null;
-								this.renderTableContent();
-							} else if (name && expr) {
-								this.commitDraftRow();
-							}
-						}
-					}
-				}, 80);
-			};
-
-			nameInp?.addEventListener('blur', handleDraftBlur);
-			exprInp?.addEventListener('blur', handleDraftBlur);
-			commentInp?.addEventListener('blur', handleDraftBlur);
-		}
+		const action = row.insertCell();
+		action.style.textAlign = 'center';
+		action.append(remove);
+		const entry = { original: parameter, name, expression, comment, value };
+		this.rows.set(row, entry);
+		return entry;
 	}
 
-	private setupEvents(): void {
-		// Stop canvas mousemove and interaction when moving over the modal backdrop or dialog
-		this.container.addEventListener('mousemove', e => e.stopPropagation());
-		this.container.addEventListener('pointermove', e => e.stopPropagation());
-		this.setupDragging();
-
-		// Close buttons (header & footer)
-		for (const id of ['#btn-close-param-modal', '#btn-close-param-footer']) {
-			this.container.querySelector(id)?.addEventListener('click', e => {
-				e.stopPropagation();
-				this.hide();
-			});
+	private readDraft(): { definitions: ParameterDefinition[]; renames: Map<string, string> } | undefined {
+		const definitions: ParameterDefinition[] = [];
+		const names = new Set<string>();
+		const renames = new Map<string, string>();
+		let valid = true;
+		for (const row of this.rows.values()) {
+			const name = row.name.value.trim();
+			const expression = row.expression.value.trim();
+			const comment = row.comment.value.trim() || undefined;
+			const empty = !row.original && !name && !expression && !comment;
+			const nameError = empty
+				? ''
+				: (isValidParameterName(name).error ?? (names.has(name) ? `Parameter '${name}' already exists` : ''));
+			row.name.setCustomValidity(nameError);
+			row.expression.setCustomValidity(empty || expression ? '' : 'Enter an expression');
+			if (empty) continue;
+			if (nameError || !expression) valid = false;
+			names.add(name);
+			if (row.original && row.original.name !== name) renames.set(row.original.name, name);
+			definitions.push({ id: row.original?.id, name, expression, comment });
 		}
+		if (!valid) return;
+		for (const definition of definitions) {
+			definition.expression = renameParametersInExpression(definition.expression, renames);
+		}
+		return { definitions, renames };
+	}
 
-		// Add Parameter button
-		const onAdd = (e: Event) => {
-			e.preventDefault();
-			e.stopPropagation();
-			this.addNewParameter();
-		};
-		this.container.querySelector('#btn-add-param')?.addEventListener('click', onAdd);
-
-		// Keyboard: Esc to close
-		window.addEventListener('keydown', e => {
-			if (this.isOpen && e.key === 'Escape') {
-				this.hide();
-			}
-		});
+	private preview(): void {
+		const draft = this.readDraft();
+		const graph = draft && evaluateParameterGraph(draft.definitions);
+		for (const row of this.rows.values()) {
+			const name = row.name.value.trim();
+			const value = graph?.values.get(name);
+			const error = graph?.errors.get(name);
+			row.value.classList.toggle('param-val-error', Boolean(error));
+			row.value.title = error ?? '';
+			row.value.textContent = error
+				? '! Error'
+				: value === undefined
+					? '—'
+					: Number.isInteger(value)
+						? value.toFixed(1)
+						: String(Number(value.toFixed(2)));
+		}
 	}
 
 	private setupDragging(): void {
@@ -413,7 +215,7 @@ export class ParametersPopup {
 			header.classList.add('dragging');
 		});
 		header.addEventListener('pointermove', e => {
-			if (!this.isOpen || drag?.pointerId !== e.pointerId) return;
+			if (!this.container.open || drag?.pointerId !== e.pointerId) return;
 			moveTo(e.clientX - drag.offsetX, e.clientY - drag.offsetY);
 		});
 		header.addEventListener('lostpointercapture', e => {
@@ -423,69 +225,9 @@ export class ParametersPopup {
 		});
 
 		const observer = new ResizeObserver(() => {
-			if (this.isOpen) moveTo(x, y);
+			if (this.container.open) moveTo(x, y);
 		});
 		observer.observe(this.container);
 		observer.observe(dialog);
-	}
-
-	private addNewParameter(): void {
-		// If there is already a draft row, commit it if filled, or focus it if empty
-		if (this.draftRow) {
-			const name = this.draftRow.name.trim();
-			const expr = this.draftRow.expression.trim();
-			if (name && expr) {
-				const committed = this.commitDraftRow();
-				if (!committed) return;
-			} else {
-				const nameInp = this.container.querySelector<HTMLInputElement>('tr[data-draft="true"] .param-name-input');
-				nameInp?.focus();
-				return;
-			}
-		}
-
-		this.draftRow = { name: '', expression: '', comment: '' };
-		this.renderTableContent();
-		const nameInp = this.container.querySelector<HTMLInputElement>('tr[data-draft="true"] .param-name-input');
-		nameInp?.focus();
-	}
-
-	private markInputError(input: HTMLInputElement | null | undefined, message?: string, focus = false): false {
-		if (input) {
-			input.classList.add('error');
-			if (message) input.title = message;
-			if (focus) input.focus();
-		}
-		return false;
-	}
-
-	private commitDraftRow(): boolean {
-		if (!this.draftRow) return true;
-		const draftRowEl = this.container.querySelector<HTMLTableRowElement>('tr[data-draft="true"]');
-		const nameInput = draftRowEl?.querySelector<HTMLInputElement>('.param-name-input');
-		const exprInput = draftRowEl?.querySelector<HTMLInputElement>('.param-expr-input');
-
-		const name = this.draftRow.name.trim();
-		const expr = this.draftRow.expression.trim();
-		const comment = this.draftRow.comment.trim();
-
-		if (!name) return this.markInputError(nameInput, undefined, true);
-
-		const nameCheck = isValidParameterName(name);
-		if (!nameCheck.isValid) return this.markInputError(nameInput, nameCheck.error || 'Invalid name', true);
-
-		if (this.sketch.parameters.has(name)) {
-			return this.markInputError(nameInput, `Parameter '${name}' already exists`, true);
-		}
-
-		if (!expr) return this.markInputError(exprInput, undefined, true);
-
-		const res = this.sketch.addParameter(name, expr, comment);
-		if (res.success) {
-			this.draftRow = null;
-			this.renderTableContent();
-			return true;
-		}
-		return this.markInputError(nameInput, res.error || 'Error adding parameter');
 	}
 }
