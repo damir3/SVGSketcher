@@ -110,7 +110,7 @@ export function syncOffsetSources(
 }
 
 export function applyOffsetConstraintValue(sketch: SketchDocument, c: OffsetConstraint, newValue: number): boolean {
-	if (c.isReference) return false;
+	if (c.isReference || sketch.hasMissingFixedReference(c)) return false;
 	const value = Math.abs(newValue);
 	const geom = c.sourceChain
 		? calculateOffsetGeometry(sketch, c.sourceChain, c.direction || 'one_side', value, value, c.flip || false)
@@ -187,7 +187,7 @@ function refreshOffsetSources(sketch: SketchDocument, offsets: OffsetConstraint[
 	let changed = false;
 	sketch.runSilentDerivedUpdate(() => {
 		for (const c of offsets) {
-			if (c.isReference || sketch.constraints.get(c.id) !== c) continue;
+			if (c.isReference || sketch.constraints.get(c.id) !== c || sketch.hasMissingFixedReference(c)) continue;
 			const state = offsetSourceState(sketch, c);
 			const previous = offsetSourceStates.get(c);
 			if (

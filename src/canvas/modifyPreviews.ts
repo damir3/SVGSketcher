@@ -25,7 +25,7 @@ import {
 	getCopyStrokeAttrs,
 	MIRROR_PREVIEW_LINE_ATTRS,
 	MIRROR_PREVIEW_VERTEX_ATTRS,
-	OFFSET_CHAIN_ATTRS,
+	MODIFY_SOURCE_HIGHLIGHT_ATTRS,
 	OFFSET_PREVIEW_ATTRS,
 	PATTERN_CENTER_CROSSHAIR_ATTRS,
 	PATTERN_CENTER_DOT_ATTRS,
@@ -463,6 +463,15 @@ export function renderMirrorPreview(
 	mirrorLineId: string | null
 ): void {
 	targetGroup.innerHTML = '';
+	for (const id of selectedObjectIds) {
+		sketch.lines.references.get(id)?.renderTransformed({
+			sketch,
+			viewport,
+			targetGroup,
+			transformPoint: (x, y) => ({ x, y }),
+			strokeAttrs: MODIFY_SOURCE_HIGHLIGHT_ATTRS,
+		});
+	}
 	if (!mirrorLineId) return;
 
 	const line = sketch.getLine(mirrorLineId);
@@ -928,7 +937,7 @@ export function renderOffsetPreviews(
 			viewport,
 			transformPoint: (x, y) => ({ x, y }),
 			targetGroup,
-			strokeAttrs: OFFSET_CHAIN_ATTRS,
+			strokeAttrs: MODIFY_SOURCE_HIGHLIGHT_ATTRS,
 		});
 	}
 

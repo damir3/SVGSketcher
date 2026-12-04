@@ -434,8 +434,7 @@ export const CHAMFER_HOVER_POINT_ATTRS: SvgAttrs = {
 	'pointer-events': 'none',
 };
 
-// Offset Previews & Gizmos
-export const OFFSET_CHAIN_ATTRS: SvgAttrs = {
+export const MODIFY_SOURCE_HIGHLIGHT_ATTRS: SvgAttrs = {
 	stroke: COLORS.selected,
 	'stroke-width': 2.5,
 	fill: 'none',
@@ -443,6 +442,7 @@ export const OFFSET_CHAIN_ATTRS: SvgAttrs = {
 	'pointer-events': 'none',
 };
 
+// Offset Previews & Gizmos
 export const OFFSET_PREVIEW_ATTRS: SvgAttrs = {
 	stroke: COLORS.primary,
 	'stroke-width': STROKE_WIDTH.thick,

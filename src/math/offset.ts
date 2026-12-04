@@ -1,6 +1,12 @@
 import type { SketchDocument } from '../model/sketch';
 import type { SketchPoint } from '../model/types';
-import { createOffsetTopology, orderedCoincidentGroup, chainPointIds, type OffsetTopology } from './offsetTopology';
+import {
+	createOffsetTopology,
+	orderedCoincidentGroup,
+	chainPointIds,
+	getOffsetLines,
+	type OffsetTopology,
+} from './offsetTopology';
 import { Vec2 } from './vector';
 import { getGeometryKernel } from '../kernel';
 import type { OffsetKernelItem, KernelOffsetPrimitive, OffsetDirection } from '../kernel/offsetTypes';
@@ -122,8 +128,7 @@ export function getValidChainContinuations(sketch: SketchDocument, chain: Offset
 	const valid = new Set<string>();
 
 	if (!chain || chain.items.length === 0) {
-		// All non-construction, non-spline-handle curves can initiate a chain
-		for (const l of sketch.lines.values()) if (!l.isSplineHandle && !l.isConstruction) valid.add(l.id);
+		for (const line of getOffsetLines(sketch)) valid.add(line.id);
 		for (const a of sketch.arcs.values()) if (!a.isConstruction) valid.add(a.id);
 		for (const c of sketch.circles.values()) if (!c.isConstruction) valid.add(c.id);
 		for (const e of sketch.ellipses.values()) if (!e.isConstruction) valid.add(e.id);

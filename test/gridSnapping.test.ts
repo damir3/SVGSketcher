@@ -24,6 +24,7 @@ function setupMockDocument() {
 		checked: false,
 	});
 	(globalThis as any).document = {
+		getElementById: () => null,
 		createElement: (_tag: string) => makeEl(),
 		createElementNS: (_ns: string, _tag: string) => ({
 			setAttribute: () => {},
@@ -428,6 +429,57 @@ describe('Grid Snapping & Drag Precision', () => {
 		assert.equal(lineOnly?.id, line.id);
 		assert.deepEqual(findSnapTarget(sketch, viewport, screen, options), lineOnly);
 	});
+
+	for (const useDirectHit of [false, true]) {
+		it(`selects fixed reference points with Midpoint ${useDirectHit ? 'by SVG hit' : 'by proximity'}`, () => {
+			const cleanupDoc = setupMockDocument();
+			try {
+				const sketch = new SketchDocument();
+				const viewport = new Viewport(800, 600);
+				viewport.zoom = 4;
+				const start = Object.freeze(new SketchPoint(`${FIXED_REFERENCE_PREFIX}start`, 10, 20, true));
+				const end = Object.freeze(new SketchPoint(`${FIXED_REFERENCE_PREFIX}end`, 50, 20, true));
+				const midpoint = sketch.addPoint({ x: 28, y: 24 });
+				sketch.setFixedReferences([start, end]);
+
+				const svg = {
+					style: {},
+					classList: { toggle() {}, remove() {} },
+					getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+					addEventListener() {},
+				} as unknown as SVGSVGElement;
+				const renderer = { clearPreviews() {}, render() {}, updateRegionHover() {} };
+				const interaction = new CanvasInteraction(svg, sketch, viewport, renderer as any);
+				if (useDirectHit) interaction.snapReferences = { vertices: [], curves: [] };
+				interaction.setTool('midpoint');
+
+				const click = (point: SketchPoint) => {
+					const screen = viewport.worldToScreen(point);
+					interaction['handleMouseDown']({
+						button: 0,
+						clientX: screen.x,
+						clientY: screen.y,
+						target: {
+							closest: () =>
+								useDirectHit ? { getAttribute: (name: string) => (name === 'data-id' ? point.id : 'point') } : null,
+						},
+					} as unknown as MouseEvent);
+				};
+
+				click(start);
+				click(end);
+				assert.deepEqual([...sketch.selection.pointIds], [start.id, end.id]);
+				click(midpoint);
+
+				const [constraint] = sketch.takeSnapshot().constraints;
+				assert.equal(constraint?.type, 'midpoint');
+				assert.deepEqual(constraint.entityIds, [midpoint.id, start.id, end.id]);
+				assert.ok(midpoint.distanceTo({ x: 30, y: 20 }) < 1e-5, 'Moves the free point to the reference midpoint');
+			} finally {
+				cleanupDoc();
+			}
+		});
+	}
 
 	it('combines fixed reference lines with grid snapping and restores their constraints', () => {
 		const sketch = new SketchDocument();

@@ -1,6 +1,7 @@
 import { closestPrimitive } from './geometryQueries';
 import { ORIGIN, type Vec2 } from '../math/vector';
 import type { GeoCurve } from '../math/intersection';
+import { getOffsetLines } from '../math/offsetTopology';
 import type { SketchDocument } from '../model/sketch';
 import type {
 	SketchPoint,
@@ -45,7 +46,7 @@ export function findPointNear(
 	screen: Vec2,
 	thresholdPx = POINT_DISTANCE_PX,
 	excludePointId?: string,
-	referenceVertices: readonly SketchPoint[] = []
+	referenceVertices: Iterable<SketchPoint> = []
 ): SketchPoint | null {
 	let closestDist = thresholdPx;
 	let foundPoint: SketchPoint | null = null;
@@ -98,16 +99,14 @@ export function findLineNear(
 	includeAxes = false,
 	includeReferences = false
 ): SketchLine | null {
-	const foundLine = findClosest(
-		sketch,
-		viewport,
-		[
-			...[...sketch.lines.values()].filter(line => isSplineHandleLineVisible(sketch, line, activeTool)),
-			...(includeReferences ? sketch.lines.references.values() : []),
-		],
-		screen,
-		thresholdPx
-	);
+	const lines =
+		activeTool === 'offset'
+			? getOffsetLines(sketch, includeReferences)
+			: [
+					...[...sketch.lines.values()].filter(line => isSplineHandleLineVisible(sketch, line, activeTool)),
+					...(includeReferences ? sketch.lines.references.values() : []),
+				];
+	const foundLine = findClosest(sketch, viewport, lines, screen, thresholdPx);
 
 	if (!foundLine && includeAxes) {
 		return findAxisNear(sketch, viewport, screen, thresholdPx);

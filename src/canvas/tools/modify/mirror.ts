@@ -250,11 +250,12 @@ export class MirrorTool extends BaseTool {
 			const pt = this.ctx.sketch.points.get(origPtId);
 			if (!pt) return origPtId;
 
-			// If point is strictly on the mirror line, reuse it
+			// Only sketch points can be shared with the new geometry.
 			if (
-				origPtId === mirrorLine.p1Id ||
-				origPtId === mirrorLine.p2Id ||
-				(prepared.near(origPtId, pt) && !this.ctx.sketch.isSplineHandlePoint(origPtId))
+				!this.ctx.sketch.isFixedReference(origPtId) &&
+				(origPtId === mirrorLine.p1Id ||
+					origPtId === mirrorLine.p2Id ||
+					(prepared.near(origPtId, pt) && !this.ctx.sketch.isSplineHandlePoint(origPtId)))
 			) {
 				pointMap.set(origPtId, origPtId);
 				if (origPtId !== mirrorLine.p1Id && origPtId !== mirrorLine.p2Id) {

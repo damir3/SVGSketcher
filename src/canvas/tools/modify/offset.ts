@@ -3,7 +3,7 @@ import { AABB } from '../../../math/aabb';
 import type { ToolMouseEvent } from '../types';
 import { Vec2 } from '../../../math/vector';
 import { ToolPopup, type ScreenBoundingBox } from '../../../ui/tool-popup';
-import type { HoverTarget } from '../hoverTarget';
+import type { FindHoverTargetOptions, HoverTarget } from '../hoverTarget';
 import { VariationToolPanel } from '../../../ui/panels/tools';
 import { dispatchToolModeChange } from '../modeChangeEvent';
 import {
@@ -227,16 +227,15 @@ export class OffsetTool extends BaseTool {
 		return !this.gizmoDragState;
 	}
 
+	override getHoverTargetOptions(): FindHoverTargetOptions {
+		return { allowAxes: false, allowOrigin: false };
+	}
+
 	override canHighlight(target: HoverTarget): boolean {
 		if (this.gizmoDragState !== null) return false;
 
 		const validTypes = new Set(['line', 'circle', 'arc', 'ellipse', 'elliptical_arc', 'spline']);
 		if (!validTypes.has(target.type)) return false;
-
-		if (target.type === 'line') {
-			const line = this.ctx.sketch.lines.get(target.id);
-			if (!line || line.isSplineHandle || line.isConstruction) return false;
-		}
 
 		// Primitives already in chain can always be highlighted to allow clicking them to toggle / deselect!
 		if (this.chain && this.chain.items.some(it => it.id === target.id)) {

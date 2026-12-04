@@ -93,7 +93,7 @@ export class ConstraintTool extends BaseTool {
 			| 'spline'
 			| undefined;
 
-		if (type && (this.ctx.sketch.isFixedReference(id ?? '') || !this.isEntityCompatibleWithConstraint(type))) {
+		if (type && !this.isEntityCompatibleWithConstraint(type)) {
 			id = undefined;
 			type = undefined;
 		}

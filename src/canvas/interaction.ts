@@ -276,10 +276,18 @@ export class CanvasInteraction implements SelectInteractionHost {
 					screen,
 					thresholdPx,
 					undefined,
-					useReferences() ? this.snapReferences?.vertices : undefined
+					useReferences() ? (this.snapReferences?.vertices ?? this.sketch.points.references.values()) : undefined
 				),
 			findLineNear: (screen, thresholdPx, includeAxes) =>
-				findLineNear(this.sketch, this.viewport, screen, this.activeTool, thresholdPx, includeAxes, useReferences()),
+				findLineNear(
+					this.sketch,
+					this.viewport,
+					screen,
+					this.activeTool,
+					thresholdPx,
+					includeAxes,
+					useReferences() || this.activeTool === 'mirror' || this.activeTool === 'offset'
+				),
 			findCircleNear: (screen, thresholdPx) =>
 				findCircleNear(this.sketch, this.viewport, screen, thresholdPx, useReferences()),
 			findArcNear: (screen, thresholdPx) =>

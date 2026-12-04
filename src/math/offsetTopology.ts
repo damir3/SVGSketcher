@@ -18,6 +18,17 @@ export interface OffsetTopology {
 export const chainPointIds = (chain: OffsetChain | null) =>
 	chain?.items.flatMap(i => [i.startPointId, i.endPointId]) ?? [];
 
+export function* getOffsetLines(sketch: SketchDocument, includeReferences = true) {
+	for (const line of sketch.lines.values()) {
+		if (!line.isConstruction && !line.isSplineHandle) yield line;
+	}
+	if (includeReferences) {
+		for (const line of sketch.lines.references.values()) {
+			if (!line.isSplineHandle) yield line;
+		}
+	}
+}
+
 function collect(sketch: SketchDocument, extraIds: readonly (string | undefined)[]) {
 	const ids: string[] = [],
 		indices = new Map<string, number>();
@@ -37,8 +48,13 @@ function collect(sketch: SketchDocument, extraIds: readonly (string | undefined)
 	const primitives: { id: string; type: ChainItem['type']; a: number; b: number }[] = [];
 	const primitive = (id: string, type: ChainItem['type'], a: string, b: string) =>
 		primitives.push({ id, type, a: add(a), b: add(b) });
-	for (const l of sketch.lines.values())
-		if (!l.isConstruction && !l.isSplineHandle) primitive(l.id, 'line', l.p1Id, l.p2Id);
+	for (const line of getOffsetLines(sketch)) {
+		if (sketch.lines.references.has(line.id)) {
+			listed.add(line.p1Id);
+			listed.add(line.p2Id);
+		}
+		primitive(line.id, 'line', line.p1Id, line.p2Id);
+	}
 	for (const a of sketch.arcs.values()) if (!a.isConstruction) primitive(a.id, 'arc', a.startPointId, a.endPointId);
 	for (const a of sketch.ellipticalArcs.values())
 		if (!a.isConstruction) primitive(a.id, 'elliptical_arc', a.startPointId, a.endPointId);
