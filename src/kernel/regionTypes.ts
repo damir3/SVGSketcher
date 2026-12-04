@@ -19,6 +19,8 @@ export interface KernelRegionRing {
 	points: Point2[];
 	/** M=0 (2), L=1 (2), C=2 (6), A=3 (7), Z=4 (0); coordinates are world-space. */
 	commands: Float64Array;
+	/** Source curve ID for each drawing command (L/C/A) in `commands`. */
+	curveIds: string[];
 }
 export interface KernelRegion {
 	area: number;

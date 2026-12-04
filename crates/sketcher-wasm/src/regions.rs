@@ -80,7 +80,7 @@ fn packed(data: &[f64]) -> Result<Vec<f64>, &'static str> {
             2 + region
                 .rings
                 .iter()
-                .map(|ring| 2 + ring.points.len() * 2 + ring.commands.len())
+                .map(|ring| 3 + ring.points.len() * 2 + ring.commands.len() + ring.curve_ids.len())
                 .sum::<usize>()
         })
         .sum::<usize>();
@@ -95,6 +95,8 @@ fn packed(data: &[f64]) -> Result<Vec<f64>, &'static str> {
             }
             out.push(ring.commands.len() as f64);
             out.extend(ring.commands);
+            out.push(ring.curve_ids.len() as f64);
+            out.extend(ring.curve_ids.into_iter().map(|id| id as f64));
         }
     }
     if out.iter().any(|x| !x.is_finite()) {
@@ -128,10 +130,13 @@ mod tests {
     #[test]
     fn returns_empty_and_closed_ring_buffers() {
         assert_eq!(packed(&[]).unwrap(), vec![0.0]);
-        let r = packed(&[1.0, 0.0, 0.0, 3.0, 0.0, 0.0, 1.0]).unwrap();
+        let r = packed(&[1.0, 7.0, 0.0, 3.0, 0.0, 0.0, 1.0]).unwrap();
         assert_eq!(r[0], 1.0);
         assert_eq!(r[2], 1.0);
         assert_eq!(r[3], 96.0);
-        assert_eq!(*r.last().unwrap(), 4.0);
+        let cmd_len = r[4 + 96 * 2] as usize;
+        let cmd_end = 5 + 96 * 2 + cmd_len;
+        assert_eq!(r[cmd_end - 1], 4.0);
+        assert_eq!(&r[cmd_end..], &[2.0, 7.0, 7.0]);
     }
 }

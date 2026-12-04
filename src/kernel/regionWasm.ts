@@ -3,7 +3,7 @@ import type { Point2 } from './types';
 
 export type RegionBinding = (data: Float64Array) => Float64Array;
 
-export function packRegionCurves(curves: readonly RegionKernelCurve[]): Float64Array {
+export function packRegionCurves(curves: readonly RegionKernelCurve[], idList?: string[]): Float64Array {
 	let size = 0;
 	for (const curve of curves)
 		size +=
@@ -27,7 +27,10 @@ export function packRegionCurves(curves: readonly RegionKernelCurve[]): Float64A
 		out[offset++] = p.y;
 	};
 	for (const curve of curves) {
-		if (!ids.has(curve.id)) ids.set(curve.id, ids.size);
+		if (!ids.has(curve.id)) {
+			ids.set(curve.id, ids.size);
+			idList?.push(curve.id);
+		}
 		const header = offset;
 		offset += 4;
 		const tag = ['segment', 'circle', 'ellipse', 'arc', 'elliptical_arc', 'spline'].indexOf(curve.type);
@@ -64,7 +67,8 @@ export function packRegionCurves(curves: readonly RegionKernelCurve[]): Float64A
 export function createWasmRegionKernel(binding: RegionBinding): RegionKernel {
 	return curves => {
 		if (!curves.length) return [];
-		const data = binding(packRegionCurves(curves));
+		const idList: string[] = [];
+		const data = binding(packRegionCurves(curves, idList));
 		let offset = 0;
 		const fail = () => {
 			throw new Error('Invalid WASM region result');
@@ -93,6 +97,7 @@ export function createWasmRegionKernel(binding: RegionBinding): RegionKernel {
 				const commands = data.slice(offset, offset + slots);
 				offset += slots;
 				let cursor = 0,
+					drawCount = 0,
 					closed = false;
 				const arity = [2, 2, 6, 7, 0];
 				while (cursor < commands.length) {
@@ -101,6 +106,7 @@ export function createWasmRegionKernel(binding: RegionBinding): RegionKernel {
 					if (cursor === 1 && tag !== 0) fail();
 					if ((tag === 0 && cursor !== 1) || (tag === 4 && cursor !== commands.length)) fail();
 					if (tag === 4) closed = true;
+					else if (tag === 1 || tag === 2 || tag === 3) drawCount++;
 					if (
 						tag === 3 &&
 						(commands[cursor] < 0 ||
@@ -113,7 +119,15 @@ export function createWasmRegionKernel(binding: RegionBinding): RegionKernel {
 					if (cursor > commands.length) fail();
 				}
 				if (!closed) fail();
-				rings.push({ points, commands });
+				const curveIdCount = count();
+				if (curveIdCount !== drawCount) fail();
+				const curveIds: string[] = [];
+				for (let i = 0; i < curveIdCount; i++) {
+					const rawId = data[offset++];
+					if (!Number.isInteger(rawId) || rawId < 0 || rawId >= idList.length) fail();
+					curveIds.push(idList[rawId]);
+				}
+				rings.push({ points, commands, curveIds });
 			}
 			regions.push({ area, rings });
 		}

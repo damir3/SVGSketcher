@@ -68,6 +68,7 @@ pub struct RegionCurve {
 pub struct Ring {
     pub points: Vec<Point2>,
     pub commands: Vec<f64>,
+    pub curve_ids: Vec<usize>,
 }
 #[derive(Clone, Debug)]
 pub struct Region {
@@ -762,8 +763,9 @@ fn commands(
     edges: &[Edge],
     nodes: &[usize],
     curves: &[RegionCurve],
-) -> Vec<f64> {
+) -> (Vec<f64>, Vec<usize>) {
     let mut out = vec![0.0, points[0].x, points[0].y];
+    let mut curve_ids = vec![];
     let mut runs: Vec<Run> = vec![];
     let mut i = 0;
     while i < edges.len() {
@@ -796,10 +798,12 @@ fn commands(
         i += 1;
     }
     for r in runs {
+        let curve_id = curves[r.edge.curve].id;
         let g = &curves[r.edge.curve].geometry;
         let end = points[r.end];
         if matches!(g, Geometry::Segment(..)) {
             out.extend([1.0, end.x, end.y]);
+            curve_ids.push(curve_id);
             continue;
         }
         if let Geometry::Spline(segments, _) = g {
@@ -820,6 +824,7 @@ fn commands(
             for (i, s) in pieces.iter().enumerate() {
                 let e = if i + 1 == pieces.len() { end } else { s[3] };
                 out.extend([2.0, s[1].x, s[1].y, s[2].x, s[2].y, e.x, e.y]);
+                curve_ids.push(curve_id);
             }
             continue;
         }
@@ -857,7 +862,8 @@ fn commands(
                 if sweep_flag { 1.0 } else { 0.0 },
                 to.x,
                 to.y,
-            ])
+            ]);
+            curve_ids.push(curve_id);
         };
         if distance(end, points[r.start]) < 1e-5 && span > PI * 1.99 {
             arc(g.point((r.a + r.b) / 2.0), span / 2.0);
@@ -867,7 +873,7 @@ fn commands(
         }
     }
     out.push(4.0);
-    out
+    (out, curve_ids)
 }
 
 fn refine_segment_param(segment: &CubicBezier, point: Point2) -> f64 {
@@ -1525,8 +1531,8 @@ pub fn find_regions(curves: &[RegionCurve]) -> Vec<Region> {
             if ar <= 1e-7 {
                 continue;
             }
-            let commands = commands(&points, &edges, &nodes, curves);
-            loops.push((Ring { points, commands }, ar));
+            let (commands, curve_ids) = commands(&points, &edges, &nodes, curves);
+            loops.push((Ring { points, commands, curve_ids }, ar));
         }
     }
     let loop_bounds: Vec<[f64; 4]> = loops

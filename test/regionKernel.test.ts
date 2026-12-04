@@ -87,7 +87,17 @@ test('native regions preserve face counts and valid boundaries on 24 dragged ben
 
 test('region result validation rejects corrupt counts, commands, flags and non-finite coordinates', () => {
 	const points = [0, 0, 1, 0, 0, 1];
-	const output = (commands: number[]) => [1, 1, 1, 3, ...points, commands.length, ...commands];
+	const output = (commands: number[], curveIds: number[] = []) => [
+		1,
+		1,
+		1,
+		3,
+		...points,
+		commands.length,
+		...commands,
+		curveIds.length,
+		...curveIds,
+	];
 	const bad = [
 		[],
 		[NaN],
@@ -100,8 +110,10 @@ test('region result validation rejects corrupt counts, commands, flags and non-f
 		output([0, 0, 0, 9, 4]),
 		output([0, 0, 0, 2, 0, 0, 4]),
 		output([0, NaN, 0, 4]),
-		output([0, 0, 0, 3, -1, 1, 0, 0, 1, 0, 0, 4]),
-		output([0, 0, 0, 3, 1, 1, 0, 0.5, 1, 0, 0, 4]),
+		output([0, 0, 0, 3, -1, 1, 0, 0, 1, 0, 0, 4], [0]),
+		output([0, 0, 0, 3, 1, 1, 0, 0.5, 1, 0, 0, 4], [0]),
+		output([0, 0, 0, 1, 1, 0, 4], []), // missing curveId for line command
+		output([0, 0, 0, 1, 1, 0, 4], [1]), // out-of-range curveId
 	];
 	const curves: GeoCurve[] = [{ type: 'segment', id: 'a', p1: new Vec2(), p2: new Vec2(1, 1) }];
 	for (const data of bad)
