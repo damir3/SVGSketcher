@@ -4,6 +4,7 @@ import type { SketchImage } from '../model/image';
 import type { TransformValues } from '../model/transform';
 import type { SketchDocument } from '../model/sketch';
 import { isPointIdConstrained, type ISketchPrimitive } from '../model/primitives';
+import type { SketchPoint } from '../model/types';
 import type { Viewport } from './viewport';
 import { getAllGeoCurves, type GeoCurve } from '../math/intersection';
 import { findCurveRegions, regionsContainingPoint, type SketchRegion } from '../math/regions';
@@ -78,12 +79,14 @@ export class SVGRenderer {
 	private gridVisible = true;
 	private imageGroup: SVGGElement;
 	private originAxisGroup: SVGGElement;
+	private referenceGeometryGroup: SVGGElement;
 	private geometryGroup: SVGGElement;
 	private regionGroup: SVGGElement;
 	private regionHoverGroup: SVGGElement;
 	private constraintBadgesVisible = true;
 	private dimensionsVisible = true;
 	externalRegionCurves: readonly GeoCurve[] = [];
+	externalReferenceVertices: readonly SketchPoint[] = [];
 	private cachedRegions: SketchRegion[] = [];
 	private regionGeometryKey: string | null = null;
 	private gridRenderKey: string | null = null;
@@ -91,6 +94,7 @@ export class SVGRenderer {
 	deferRegionSolve = false;
 	onRegionSolve?: (elapsedMs: number) => void;
 	private constraintGroup: SVGGElement;
+	private referencePointGroup: SVGGElement;
 	private pointGroup: SVGGElement;
 	private mirrorGroup: SVGGElement;
 	private patternGroup: SVGGElement;
@@ -130,10 +134,12 @@ export class SVGRenderer {
 		this.imageGroup = this.createGroup('image-layer');
 		this.originAxisGroup = this.createGroup('origin-axis-layer');
 		this.regionGroup = this.createGroup('region-layer', true);
+		this.referenceGeometryGroup = this.createGroup('reference-layer reference-geometry-layer', true);
 		this.geometryGroup = this.createGroup('geometry-layer');
 		this.textGroup = this.createGroup('text-layer');
 		this.regionHoverGroup = this.createGroup('region-hover-layer', true);
 		this.constraintGroup = this.createGroup('constraint-layer');
+		this.referencePointGroup = this.createGroup('reference-layer reference-point-layer', true);
 		this.pointGroup = this.createGroup('point-layer');
 		this.mirrorGroup = this.createGroup('mirror-preview-layer', true);
 		this.patternGroup = this.createGroup('pattern-preview-layer', true);
@@ -404,7 +410,9 @@ export class SVGRenderer {
 	}
 
 	private renderGeometry(sketch: SketchDocument, viewport: Viewport, options: RenderOptions = {}): void {
+		if (this.referenceGeometryGroup) this.referenceGeometryGroup.innerHTML = '';
 		this.geometryGroup.innerHTML = '';
+		if (this.referencePointGroup) this.referencePointGroup.innerHTML = '';
 		this.pointGroup.innerHTML = '';
 
 		const { constrainedParams, status } = sketch.lastSolverResult ?? {};
@@ -480,6 +488,22 @@ export class SVGRenderer {
 			deferTangentGroup: (group: SVGGElement) => splineTangentGroups.push(group),
 		};
 
+		if (this.referenceGeometryGroup) {
+			const referenceCtx = {
+				...baseCtx,
+				geometryGroup: this.referenceGeometryGroup,
+				pointGroup: this.referencePointGroup,
+			};
+			for (const primitive of sketch.getFixedReferenceCurves()) {
+				if (options.hiddenEntityIds?.has(primitive.id)) continue;
+				primitive.render({
+					...referenceCtx,
+					isSelected: this.isPrimitiveSelected(primitive, sketch, options),
+					baseColor: COLORS.fixed,
+				});
+			}
+		}
+
 		for (const primitive of sketch.getCurvePrimitives()) {
 			if (options.hiddenEntityIds?.has(primitive.id)) continue;
 			primitive.render({
@@ -491,6 +515,22 @@ export class SVGRenderer {
 
 		// Paint tangent handles above the spline paths.
 		for (const group of splineTangentGroups) this.geometryGroup.appendChild(group);
+
+		if (this.referencePointGroup && this.externalReferenceVertices?.length) {
+			const referenceCtx = {
+				...baseCtx,
+				geometryGroup: this.referenceGeometryGroup,
+				pointGroup: this.referencePointGroup,
+			};
+			for (const pt of this.externalReferenceVertices) {
+				if (options.hiddenEntityIds?.has(pt.id)) continue;
+				pt.render({
+					...referenceCtx,
+					isSelected: this.isPrimitiveSelected(pt, sketch, options),
+					baseColor: COLORS.fixed,
+				});
+			}
+		}
 
 		for (const pt of sketch.points.values()) {
 			if (options.hiddenEntityIds?.has(pt.id)) continue;

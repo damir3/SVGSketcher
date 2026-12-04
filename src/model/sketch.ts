@@ -641,6 +641,12 @@ export class SketchDocument {
 		}
 	}
 
+	*getFixedReferenceCurves(): IterableIterator<ISketchPrimitive> {
+		for (const col of this.primitiveCollections) {
+			if (col.isCurve && col.map instanceof ReferenceMap) yield* col.map.references.values();
+		}
+	}
+
 	// --- Line methods ---
 	addLine(p1Id: string, p2Id: string, lineType: LineType = 'solid'): SketchLine {
 		return this.registerPrimitive(this.lines, new SketchLine({ id: this.nextId('Line'), p1Id, p2Id, lineType }));

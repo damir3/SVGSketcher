@@ -91,7 +91,8 @@ export class HighlightManager implements IHighlightManager {
 		add: boolean
 	): void {
 		if (!this.svg || typeof this.svg.querySelectorAll !== 'function') return;
-		const elements = this.svg.querySelectorAll(`[data-id="${targetId}"]`);
+		const escapedId = targetId.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+		const elements = this.svg.querySelectorAll(`[data-id="${escapedId}"]`);
 		const classes = classStr ? classStr.split(/\s+/).filter(Boolean) : [];
 		for (const el of Array.from(elements)) {
 			for (const cls of classes) {

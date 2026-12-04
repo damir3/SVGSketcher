@@ -393,6 +393,11 @@ body {
 	cursor: inherit;
 }
 
+#cad-svg .reference-layer,
+#cad-svg .reference-layer * {
+	pointer-events: none !important;
+}
+
 #cad-svg .visible-primitive,
 #cad-svg .visible-spline-handle {
 	transition:

@@ -808,6 +808,7 @@ function initApp(options: SketcherOptions): void {
 		setGridVisible,
 		setReferenceGeometry: references => {
 			renderer.externalRegionCurves = references.curves;
+			renderer.externalReferenceVertices = references.vertices;
 			interaction.snapReferences = references;
 		},
 		getHoveredId: () => interaction.highlightManager.getHoveredId(),
