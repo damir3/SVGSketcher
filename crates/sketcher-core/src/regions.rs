@@ -763,6 +763,7 @@ fn commands(
     edges: &[Edge],
     nodes: &[usize],
     curves: &[RegionCurve],
+    source_ids: &[usize],
 ) -> (Vec<f64>, Vec<usize>) {
     let mut out = vec![0.0, points[0].x, points[0].y];
     let mut curve_ids = vec![];
@@ -798,7 +799,10 @@ fn commands(
         i += 1;
     }
     for r in runs {
-        let curve_id = curves[r.edge.curve].id;
+        let curve_id = source_ids
+            .get(r.edge.curve)
+            .copied()
+            .unwrap_or(curves[r.edge.curve].id);
         let g = &curves[r.edge.curve].geometry;
         let end = points[r.end];
         if matches!(g, Geometry::Segment(..)) {
@@ -1063,13 +1067,14 @@ pub fn spline_self_intersections(
     hits
 }
 
-fn split_self_intersecting_splines(curves: &[RegionCurve]) -> Cow<'_, [RegionCurve]> {
-    let mut out: Option<Vec<RegionCurve>> = None;
+fn split_self_intersecting_splines(curves: &[RegionCurve]) -> (Cow<'_, [RegionCurve]>, Vec<usize>) {
+    let mut out: Option<(Vec<RegionCurve>, Vec<usize>)> = None;
     let mut next_id = curves.iter().map(|c| c.id).max().unwrap_or(0) + 1;
     for (curve_index, curve) in curves.iter().enumerate() {
         let Geometry::Spline(ref segments, closed) = curve.geometry else {
-            if let Some(ref mut vec) = out {
+            if let Some((ref mut vec, ref mut source_ids)) = out {
                 vec.push(curve.clone());
+                source_ids.push(curve.id);
             }
             continue;
         };
@@ -1088,12 +1093,17 @@ fn split_self_intersecting_splines(curves: &[RegionCurve]) -> Cow<'_, [RegionCur
             .map(|(_, t)| *t)
             .collect();
         if cuts.is_empty() {
-            if let Some(ref mut vec) = out {
+            if let Some((ref mut vec, ref mut source_ids)) = out {
                 vec.push(curve.clone());
+                source_ids.push(curve.id);
             }
             continue;
         }
-        let vec = out.get_or_insert_with(|| curves[..curve_index].to_vec());
+        let (vec, source_ids) = out.get_or_insert_with(|| {
+            let prefix = curves[..curve_index].to_vec();
+            let ids = prefix.iter().map(|c| c.id).collect();
+            (prefix, ids)
+        });
         let intervals: Vec<(f64, f64)> = if closed && cuts.len() >= 2 {
             (0..cuts.len())
                 .map(|k| (cuts[k], cuts[(k + 1) % cuts.len()]))
@@ -1116,11 +1126,12 @@ fn split_self_intersecting_splines(curves: &[RegionCurve]) -> Cow<'_, [RegionCur
                 id,
                 geometry: Geometry::Spline(sub, false),
             });
+            source_ids.push(curve.id);
         }
     }
     match out {
-        Some(vec) => Cow::Owned(vec),
-        None => Cow::Borrowed(curves),
+        Some((vec, source_ids)) => (Cow::Owned(vec), source_ids),
+        None => (Cow::Borrowed(curves), Vec::new()),
     }
 }
 
@@ -1353,7 +1364,7 @@ fn collect_candidate_pairs(
 }
 
 pub fn find_regions(curves: &[RegionCurve]) -> Vec<Region> {
-    let curves_storage = split_self_intersecting_splines(curves);
+    let (curves_storage, source_ids) = split_self_intersecting_splines(curves);
     let curves: &[RegionCurve] = &curves_storage;
     let bounds: Vec<_> = curves.iter().map(|c| c.geometry.bounds()).collect();
     let primitives: Vec<_> = curves
@@ -1531,8 +1542,15 @@ pub fn find_regions(curves: &[RegionCurve]) -> Vec<Region> {
             if ar <= 1e-7 {
                 continue;
             }
-            let (commands, curve_ids) = commands(&points, &edges, &nodes, curves);
-            loops.push((Ring { points, commands, curve_ids }, ar));
+            let (commands, curve_ids) = commands(&points, &edges, &nodes, curves, &source_ids);
+            loops.push((
+                Ring {
+                    points,
+                    commands,
+                    curve_ids,
+                },
+                ar,
+            ));
         }
     }
     let loop_bounds: Vec<[f64; 4]> = loops
