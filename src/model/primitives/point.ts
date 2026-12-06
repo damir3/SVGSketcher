@@ -115,6 +115,7 @@ export class SketchPoint extends Vec2 implements ISketchPrimitive {
 
 	readonly sidebarPanel: IPrimitivePanel = new PrimitivePanel({
 		title: () => this.id,
+		iconName: 'point',
 		fields: [
 			{
 				id: 'insp-pt-x',

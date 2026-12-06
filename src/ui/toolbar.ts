@@ -117,7 +117,7 @@ const TOOL_MODE_BUTTONS: Readonly<Record<string, Readonly<Record<string, ToolMod
 		edge: { icon: ICONS.polygon_edge, title: 'Edge Polygon (G)' },
 	},
 	rectangle: {
-		two_point: { icon: ICONS.rectangle, title: '2-Point Rectangle (R)' },
+		corner: { icon: ICONS.rectangle, title: '2-Point Rectangle (R)' },
 		center: { icon: ICONS.rectangle_center, title: 'Center Rectangle (R)' },
 		three_point: { icon: ICONS.rectangle_3point, title: '3-Point Rectangle (R)' },
 		rounded: { icon: ICONS.rectangle_rounded, title: 'Rounded Rectangle (R)' },

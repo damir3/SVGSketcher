@@ -208,6 +208,7 @@ export class SketchLine implements ISketchPrimitive {
 
 	readonly sidebarPanel: IPrimitivePanel = new PrimitivePanel({
 		title: () => this.id,
+		iconName: 'line',
 		fields: [
 			{
 				id: 'insp-line-length',

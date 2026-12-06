@@ -236,6 +236,7 @@ export class SketchEllipse implements ISketchPrimitive {
 
 	readonly sidebarPanel: IPrimitivePanel = new PrimitivePanel({
 		title: () => this.id,
+		iconName: 'ellipse',
 		fields: createEllipseSidebarFields(this),
 		getConstraints: ctx => ctx.sketch.getConstraintsForEntity('ellipse', this.id),
 		constraintsLabel: 'this ellipse',

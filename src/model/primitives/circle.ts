@@ -151,6 +151,7 @@ export class SketchCircle implements ISketchPrimitive {
 
 	readonly sidebarPanel: IPrimitivePanel = new PrimitivePanel({
 		title: () => this.id,
+		iconName: 'circle',
 		fields: [
 			{
 				id: 'insp-circle-radius',

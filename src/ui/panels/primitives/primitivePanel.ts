@@ -37,6 +37,12 @@ export class PrimitivePanel implements IPrimitivePanel {
 
 	render(context: InspectorContext): string {
 		const title = typeof this.options.title === 'function' ? this.options.title(context) : this.options.title;
+		const iconName =
+			typeof this.options.iconName === 'function' ? this.options.iconName(context) : this.options.iconName;
+		const iconHtml =
+			iconName && context.getIcon
+				? context.getIcon(iconName) || context.getIcon(iconName.replace(/_([a-z])/g, (_, g) => g.toUpperCase()))
+				: '';
 		const fields = this.options.fields ?? [];
 		const rows = this.options.rows ?? [];
 		const constraints = this.options.getConstraints ? this.options.getConstraints(context) : [];
@@ -50,7 +56,7 @@ export class PrimitivePanel implements IPrimitivePanel {
 		const fieldsHtml =
 			fields.length > 0
 				? `
-			<div class="pattern-params-card in-inspector">
+			<div class="panel-params-list in-inspector">
 				${fields
 					.map(f =>
 						f.onCommit
@@ -74,7 +80,10 @@ export class PrimitivePanel implements IPrimitivePanel {
 
 		return `
 			<div class="inspector-card">
-				<div class="inspector-card-title">${title}</div>
+				<div class="inspector-card-title">
+					${iconHtml ? `<span class="panel-card-icon">${iconHtml}</span>` : ''}
+					<span>${title}</span>
+				</div>
 				${fieldsHtml}
 				${rowsHtml}
 				${constraintsHtml}

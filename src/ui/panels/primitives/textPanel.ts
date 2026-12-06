@@ -43,7 +43,7 @@ export function escapeHtml(str: string): string {
 }
 
 function renderSegIconBtn(attrs: string, active: boolean, title: string, iconName: string, padX = 12): string {
-	return `<button type="button" ${attrs} title="${title}" class="seg-btn ${active ? 'active' : ''}" style="padding: 3px ${padX}px; display: inline-flex; align-items: center; justify-content: center;">${getToolIcon(iconName)}</button>`;
+	return `<button type="button" ${attrs} title="${title}" aria-label="${title}" aria-pressed="${active}" class="seg-btn ${active ? 'active' : ''}" style="padding: 0 ${padX}px;">${getToolIcon(iconName)}</button>`;
 }
 
 export function renderTextCardHtml(data: TextCardData, options: { isToolMode?: boolean } = {}): string {
@@ -65,7 +65,7 @@ export function renderTextCardHtml(data: TextCardData, options: { isToolMode?: b
 			isTool
 				? `
 		<!-- Mode selection: Text or Text On Path (tool mode only, no Mode label) -->
-		<div class="tool-mode-selector" id="text-tool-mode-control" style="margin-bottom: 8px;">
+		<div class="tool-mode-selector" id="text-tool-mode-control">
 			<button class="tool-mode-button ${data.mode === 'text' ? 'active' : ''}" data-mode="text" type="button" title="Text in Rectangle (Alt+1)">
 				<span class="tool-mode-icon">${getToolIcon('text_rect') || getToolIcon('text')}</span>
 				<span class="tool-mode-label">Text</span>
@@ -79,6 +79,7 @@ export function renderTextCardHtml(data: TextCardData, options: { isToolMode?: b
 				: ''
 		}
 
+		<div class="panel-params-list">
 		<!-- Multiline Text Input -->
 		<div class="pattern-param-row" style="align-items: flex-start; justify-content: space-between;">
 			<span class="pattern-param-label" style="margin-top: 4px; flex-shrink: 0;">Text</span>
@@ -190,6 +191,7 @@ export function renderTextCardHtml(data: TextCardData, options: { isToolMode?: b
 				${renderSegIconBtn('id="text-tool-btn-fliph"', data.flipHorizontal, 'Flip Horizontal', 'flip_horizontal')}
 				${renderSegIconBtn('id="text-tool-btn-flipv"', data.flipVertical, 'Flip Vertical', 'flip_vertical')}
 			</div>
+		</div>
 		</div>
 
 		${

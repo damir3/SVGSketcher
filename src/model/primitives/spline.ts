@@ -221,6 +221,7 @@ export class SketchSpline implements ISketchPrimitive {
 
 	readonly sidebarPanel: IPrimitivePanel = new PrimitivePanel({
 		title: () => this.id,
+		iconName: () => (this.splineType === 'control' ? 'spline_control' : 'spline_fit'),
 		rows: [
 			{
 				label: 'Type:',

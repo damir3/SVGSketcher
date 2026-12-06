@@ -226,6 +226,7 @@ export class SketchEllipticalArc implements ISketchPrimitive {
 
 	readonly sidebarPanel: IPrimitivePanel = new PrimitivePanel({
 		title: () => this.id,
+		iconName: 'elliptical_arc',
 		fields: createEllipseSidebarFields(this),
 		rows: [
 			{

@@ -112,11 +112,11 @@ export class ModifyToolPanel implements IToolPanel {
 						return `
 							<div class="pattern-param-row">
 								<label class="pattern-param-label">${param.label}</label>
-								<div class="pattern-segmented-control">
+								<div class="pattern-segmented-control" role="group" aria-label="${param.label}">
 									${param.options
 										.map(
 											opt => `
-										<button type="button" class="seg-btn ${opt.id === current ? 'active' : ''}" data-param-idx="${idx}" data-seg-id="${opt.id}">${opt.label}</button>
+										<button type="button" class="seg-btn ${opt.id === current ? 'active' : ''}" data-param-idx="${idx}" data-seg-id="${opt.id}" aria-pressed="${opt.id === current}">${opt.label}</button>
 									`
 										)
 										.join('')}
@@ -162,7 +162,7 @@ export class ModifyToolPanel implements IToolPanel {
 				.join('');
 
 			if (itemsHtml.trim()) {
-				paramsHtml = `<div class="pattern-params-card">${itemsHtml}</div>`;
+				paramsHtml = `<div class="panel-params-list">${itemsHtml}</div>`;
 			}
 		}
 

@@ -16,6 +16,7 @@ export interface PrimitiveRowConfig {
 
 export interface PrimitivePanelOptions {
 	title: string | ((context: InspectorContext) => string);
+	iconName?: string | ((context: InspectorContext) => string);
 	fields?: PrimitiveFieldConfig[];
 	rows?: PrimitiveRowConfig[];
 	getConstraints?: (context: InspectorContext) => any[];

@@ -256,7 +256,7 @@ export class ImageTool extends BaseTool {
 					<div class="panel-card-title"><span class="panel-card-icon">${getToolIcon('image')}</span><span>Image</span></div>
 					<button type="button" class="btn-panel-close image-close" title="Close (Esc)">✕</button>
 				</div>
-				<div class="pattern-params-card">
+				<div class="panel-params-list">
 					<div class="pattern-param-row">
 						<span class="pattern-param-label">Source Size</span>
 						<span class="pattern-param-label">${image.naturalWidth && image.naturalHeight ? `${image.naturalWidth} × ${image.naturalHeight} px` : '—'}</span>

@@ -227,6 +227,7 @@ export class SketchArc implements ISketchPrimitive {
 
 	readonly sidebarPanel: IPrimitivePanel = new PrimitivePanel({
 		title: () => this.id,
+		iconName: 'arc_center',
 		fields: [
 			{
 				id: 'insp-arc-radius',

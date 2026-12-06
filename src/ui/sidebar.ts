@@ -47,6 +47,7 @@ const CONSTRAINT_ICON_MAP: Record<string, string> = {
 	symmetry: ICONS.symmetry,
 	circular_pattern: ICONS.circular_pattern,
 	rectangular_pattern: ICONS.rectangular_pattern,
+	offset: ICONS.offsetOneSide,
 };
 
 export class Sidebar {
@@ -623,6 +624,7 @@ export class Sidebar {
 		type: 'point' | 'line' | 'circle' | 'arc' | 'ellipse' | 'elliptical_arc' | 'spline',
 		id: string
 	): string {
+		if (type === 'arc') return ICONS.arc_center;
 		if (type === 'spline') {
 			return this.sketch.splines.get(id)?.splineType === 'control' ? ICONS.spline_control : ICONS.spline_fit;
 		}

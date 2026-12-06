@@ -5,12 +5,41 @@ import {
 } from '../inspector/inlineValueControl';
 import type { InspectorContext, ISidebarPanel } from '../inspector/types';
 import type { BaseConstraint } from '../../../solver/constraints/base';
+import type { ConstraintType } from '../../../solver/types';
 import type {
 	ConstraintPanelOptions,
 	ConstraintSegmentedControl,
 	ConstraintFieldConfig,
 	ConstraintCheckboxConfig,
 } from './types';
+
+const CONSTRAINT_ICON_NAMES: Partial<Record<ConstraintType, string>> = {
+	fixed: 'fixed',
+	coincident: 'coincident',
+	horizontal: 'horizontal',
+	vertical: 'vertical',
+	distance: 'distance',
+	point_to_line_distance: 'distance',
+	angle: 'angle',
+	radius: 'circle',
+	equal_length: 'equal',
+	equal_radius: 'equal',
+	parallel: 'parallel',
+	collinear: 'collinear',
+	perpendicular: 'perpendicular',
+	tangent_line_circle: 'tangent',
+	tangent_circle_circle: 'tangent',
+	concentric: 'concentric',
+	point_on_line: 'pointOnLine',
+	point_on_circle: 'pointOnLine',
+	point_on_ellipse: 'pointOnLine',
+	point_on_spline: 'pointOnLine',
+	midpoint: 'midpoint',
+	symmetry: 'symmetry',
+	circular_pattern: 'circular_pattern',
+	rectangular_pattern: 'rectangular_pattern',
+	offset: 'offsetOneSide',
+};
 
 export class ConstraintPanel implements ISidebarPanel {
 	private options: ConstraintPanelOptions;
@@ -37,11 +66,11 @@ export class ConstraintPanel implements ISidebarPanel {
 		return `
 			<div class="pattern-param-row">
 				<label class="pattern-param-label">${sc.label}</label>
-				<div class="pattern-segmented-control">
+				<div class="pattern-segmented-control" role="group" aria-label="${sc.label}">
 					${sc.options
 						.map(
 							opt => `
-						<button type="button" class="seg-btn insp-cpanel-seg-btn ${opt.id === current ? 'active' : ''}" data-ctrl-idx="${globalIdx}" data-opt-id="${opt.id}">${opt.label}</button>
+						<button type="button" class="seg-btn insp-cpanel-seg-btn ${opt.id === current ? 'active' : ''}" data-ctrl-idx="${globalIdx}" data-opt-id="${opt.id}" aria-pressed="${opt.id === current}">${opt.label}</button>
 					`
 						)
 						.join('')}
@@ -88,8 +117,9 @@ export class ConstraintPanel implements ISidebarPanel {
 		const title =
 			typeof this.options.title === 'function' ? this.options.title(context) : (this.options.title ?? c.name);
 
-		const iconName =
+		const explicitIconName =
 			typeof this.options.iconName === 'function' ? this.options.iconName(context) : this.options.iconName;
+		const iconName = explicitIconName ?? CONSTRAINT_ICON_NAMES[c.type] ?? c.type;
 		const iconHtml =
 			iconName && context.getIcon
 				? context.getIcon(iconName) || context.getIcon(iconName.replace(/_([a-z])/g, (_, g) => g.toUpperCase()))
@@ -103,7 +133,7 @@ export class ConstraintPanel implements ISidebarPanel {
 				const deleteIcon = context.getIcon ? context.getIcon('delete') : '';
 				const label = this.options.deleteButton.label ?? 'Delete Constraint';
 				deleteButtonHtml = `
-					<div style="margin-top: 10px;">
+					<div style="margin-bottom: var(--inspector-divider-gap, 8px);">
 						<button type="button" class="btn-sidebar-delete-constraint" data-delete-id="${c.id}" style="width: 100%; padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--cad-red); background: var(--cad-red-subtle); border: 1px solid var(--cad-red-border-soft); border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
 							${deleteIcon} ${label}
 						</button>
@@ -165,7 +195,7 @@ export class ConstraintPanel implements ISidebarPanel {
 		}
 
 		const paramsCardHtml =
-			paramsInnerHtml.trim().length > 0 ? `<div class="pattern-params-card in-inspector">${paramsInnerHtml}</div>` : '';
+			paramsInnerHtml.trim().length > 0 ? `<div class="panel-params-list in-inspector">${paramsInnerHtml}</div>` : '';
 
 		// Read-only rows
 		const rowsHtml = (this.options.rows ?? [])
