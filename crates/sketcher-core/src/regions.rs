@@ -1436,36 +1436,58 @@ pub fn find_regions(curves: &[RegionCurve]) -> Vec<Region> {
             }
         }
         for (t0, p0, t1, p1) in intervals {
-            let count = if matches!(g, Geometry::Segment(..)) {
-                1
-            } else {
-                (((if g.arc() { 48.0 } else { 96.0 }) * (t1 - t0).abs() / g.period())
+            let mut ts = Vec::new();
+            ts.push(t0);
+            if !matches!(g, Geometry::Segment(..)) {
+                let count = (((if g.arc() { 48.0 } else { 96.0 }) * (t1 - t0).abs() / g.period())
                     .ceil()
-                    .max(1.0)) as usize
-            };
+                    .max(2.0)) as usize;
+                let mut interior = Vec::with_capacity(count);
+                for k in 1..count {
+                    interior.push(t0 + ((t1 - t0) * k as f64) / count as f64);
+                }
+                if let Geometry::Spline(segments, _) = g {
+                    let n = segments.len();
+                    if n > 1 && t1 > t0 {
+                        let nf = n as f64;
+                        let k_start = (t0 * nf).floor() as isize + 1;
+                        let k_end = (t1 * nf).ceil() as isize;
+                        for k in k_start..k_end {
+                            let tk = k as f64 / nf;
+                            if tk > t0 + 1e-9 && tk < t1 - 1e-9 {
+                                interior.push(tk);
+                            }
+                        }
+                    }
+                }
+                interior.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                let mut last_t = t0;
+                for tk in interior {
+                    if tk - last_t > 1e-9 && t1 - tk > 1e-9 {
+                        ts.push(tk);
+                        last_t = tk;
+                    }
+                }
+            }
+            ts.push(t1);
             let mut prev = p0;
+            let mut prev_t = t0;
             let mut prev_node: Option<usize> = None;
-            for k in 1..=count {
-                let next = if k == count {
+            let last_idx = ts.len() - 1;
+            for (k, &cur_t) in ts.iter().enumerate().skip(1) {
+                let next = if k == last_idx {
                     p1
                 } else {
-                    sampler.sampled_point(t0 + ((t1 - t0) * k as f64) / count as f64)
+                    sampler.sampled_point(cur_t)
                 };
                 if distance(prev, next) > 1e-7 {
                     let a = prev_node.unwrap_or_else(|| graph.node(prev));
                     let b = graph.node(next);
-                    graph.add_nodes(
-                        a,
-                        b,
-                        index,
-                        t0 + ((t1 - t0) * (k - 1) as f64) / count as f64,
-                        t0 + ((t1 - t0) * k as f64) / count as f64,
-                    );
+                    graph.add_nodes(a, b, index, prev_t, cur_t);
+                    prev = next;
+                    prev_t = cur_t;
                     prev_node = Some(b);
-                } else {
-                    prev_node = None;
                 }
-                prev = next;
             }
         }
     }
@@ -1868,5 +1890,54 @@ mod tests {
         let (pt, a, b) = hits[0];
         assert!(pt.distance(spline::point_at(&hairpin, a)) < 1e-4);
         assert!(pt.distance(spline::point_at(&hairpin, b)) < 1e-4);
+    }
+    #[test]
+    fn spline_cusp_crossing_line_preserves_line_edge_and_sliver_region() {
+        // Multi-segment spline whose cusp pokes slightly past a vertical line (x = 10) over
+        // less than 1/96 of the spline's parameter domain. Both the left pocket (closed by the
+        // line) and the tiny right sliver must be detected without overwriting the line edge.
+        let mut segs = Vec::new();
+        for i in 0..10 {
+            let x0 = i as f64;
+            let x1 = (i + 1) as f64;
+            let y0 = 0.0;
+            let y1 = 0.0;
+            segs.push([p(x0, y0), p(x0, y0), p(x1, y1), p(x1, y1)]);
+        }
+        // Segment 10 crosses x = 10 to cusp (10.03, 0.0), segment 11 returns across x = 10.
+        segs[9] = [p(9.0, 0.0), p(9.0, 0.0), p(10.03, 0.0), p(10.03, 0.0)];
+        segs.push([p(10.03, 0.0), p(10.03, 0.0), p(9.0, 1.0), p(9.0, 1.0)]);
+        for i in 0..10 {
+            let x0 = 9.0 - i as f64 * 0.9;
+            let x1 = 9.0 - (i + 1) as f64 * 0.9;
+            segs.push([p(x0, 1.0), p(x0, 1.0), p(x1, 1.0), p(x1, 1.0)]);
+        }
+        let curves = vec![
+            RegionCurve {
+                id: 1,
+                geometry: Geometry::Segment(p(10.0, -1.0), p(10.0, 2.0)),
+            },
+            RegionCurve {
+                id: 2,
+                geometry: Geometry::Segment(p(0.0, 0.0), p(0.0, 1.0)),
+            },
+            RegionCurve {
+                id: 3,
+                geometry: Geometry::Spline(segs, false),
+            },
+        ];
+        let regions = find_regions(&curves);
+        assert_eq!(regions.len(), 2, "expected main region + sliver outside line");
+        let main = regions.iter().max_by(|a, b| a.area.total_cmp(&b.area)).unwrap();
+        let sliver = regions.iter().min_by(|a, b| a.area.total_cmp(&b.area)).unwrap();
+        assert!(
+            main.rings[0].curve_ids.contains(&1),
+            "main region must be closed along the vertical line"
+        );
+        assert!(
+            sliver.rings[0].curve_ids.contains(&1) && sliver.rings[0].curve_ids.contains(&3),
+            "sliver region must be bounded by both the line and spline"
+        );
+        assert!(sliver.area > 1e-4 && sliver.area < 1e-2, "sliver area={}", sliver.area);
     }
 }
