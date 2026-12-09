@@ -954,4 +954,94 @@ mod tests {
         assert!(dist(pt, a_end) < 1e-4);
         assert!(dist(pt, b_start) < 1e-4);
     }
+
+    #[test]
+    fn spline_swallowtails_against_adjacent_arcs_trim_cleanly_on_closed_and_open_chains() {
+        let arc_item = |c: Point2, r: f64, a: Point2, b: Point2, cw: bool| Item {
+            geometry: Some(Geometry::Arc(c, r, a, b, cw)),
+            kind: 1,
+            reversed: false,
+            endpoint_reversed: false,
+            gizmo_clockwise: false,
+        };
+        let fit = [
+            p(75.0, 33.55),
+            p(71.6, 29.88),
+            p(67.25, 32.19),
+            p(64.75, 22.86),
+            p(66.63, 16.19),
+            p(71.88, 17.31),
+            p(75.0, 14.73),
+        ];
+        let mut handles = spline::natural_handles(&fit);
+        handles[0][1] = p(75.0, 30.7);
+        handles[fit.len() - 1][0] = p(75.0, 17.3);
+        let curves: Vec<_> = (0..fit.len() - 1)
+            .map(|i| [fit[i], handles[i][1], handles[i + 1][0], fit[i + 1]])
+            .collect();
+        let spline_item = Item {
+            geometry: Some(Geometry::Spline(curves, false)),
+            kind: 2,
+            reversed: false,
+            endpoint_reversed: false,
+            gizmo_clockwise: false,
+        };
+        let items = vec![
+            line(p(0.0, 12.75), p(0.0, 37.25)),
+            arc_item(p(12.75, 37.25), 12.75, p(0.0, 37.25), p(12.75, 50.0), true),
+            line(p(12.75, 50.0), p(62.25, 50.0)),
+            arc_item(p(62.25, 37.25), 12.75, p(62.25, 50.0), p(75.0, 37.25), true),
+            line(p(75.0, 37.25), p(75.0, 33.55)),
+            spline_item,
+            line(p(75.0, 14.73), p(75.0, 12.75)),
+            arc_item(p(62.25, 12.75), 12.75, p(75.0, 12.75), p(62.25, 0.0), true),
+            line(p(62.25, 0.0), p(12.75, 0.0)),
+            arc_item(p(12.75, 12.75), 12.75, p(12.75, 0.0), p(0.0, 12.75), true),
+        ];
+
+        // Closed chain inward offset by 6.0 consumes both short vertical stubs (4 and 6)
+        // and trims both spline swallowtails cleanly against Arc-1 (3) and Arc-2 (7).
+        let closed = calculate(&items, true, 0, 0, 6.0, 0.0, true);
+        assert_eq!(closed.error, 0);
+        let prims = &closed.sides[0].primitives;
+        assert_eq!(prims.len(), 8);
+        assert!(prims.iter().all(|p| p.contour == 0));
+        let sources: Vec<_> = prims.iter().map(|p| p.source).collect();
+        assert_eq!(sources, vec![0, 1, 2, 3, 5, 7, 8, 9]);
+        for (i, prim) in prims.iter().enumerate() {
+            assert!(dist(prim.shape.end(), prims[(i + 1) % prims.len()].shape.start()) < 1e-7);
+            if let Shape::Arc(c, r, [a, b], _) = prim.shape {
+                assert!((dist(a, c) - r).abs() < 1e-8);
+                assert!((dist(b, c) - r).abs() < 1e-8);
+            }
+        }
+        let Shape::Spline(closed_spline) = &prims[4].shape else {
+            panic!("expected trimmed spline at index 4");
+        };
+        assert!(closed_spline.points.iter().all(|pt| pt.x < 69.0));
+
+        // Open sub-chain (Arc-1, stub, Spline-1, stub, Arc-2) must trim the exact same crossings.
+        let open_items = &items[3..=7];
+        let open = calculate(open_items, false, 0, 0, 6.0, 0.0, true);
+        assert_eq!(open.error, 0);
+        let open_prims = &open.sides[0].primitives;
+        let open_sources: Vec<_> = open_prims.iter().map(|p| p.source).collect();
+        assert_eq!(open_sources, vec![0, 2, 4]);
+        for i in 0..open_prims.len() - 1 {
+            assert!(dist(open_prims[i].shape.end(), open_prims[i + 1].shape.start()) < 1e-7);
+        }
+        for prim in open_prims {
+            if let Shape::Arc(c, r, [a, b], _) = prim.shape {
+                assert!((dist(a, c) - r).abs() < 1e-8);
+                assert!((dist(b, c) - r).abs() < 1e-8);
+            }
+        }
+        assert!(dist(open_prims[1].shape.start(), closed_spline.points[0]) < 1e-6);
+        assert!(
+            dist(
+                open_prims[1].shape.end(),
+                *closed_spline.points.last().unwrap()
+            ) < 1e-6
+        );
+    }
 }

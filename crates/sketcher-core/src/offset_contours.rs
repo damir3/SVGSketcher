@@ -519,7 +519,7 @@ pub(super) fn split(
                 .collect();
         }
     }
-    if loops.is_empty() || (loops.len() < 2 && !consumed_arc) {
+    if loops.is_empty() {
         return None;
     }
     let min = |v: &[Edge]| {

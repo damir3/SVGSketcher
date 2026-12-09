@@ -8,7 +8,9 @@ import {
 	roundedOffsetScene,
 } from './helpers/mixedOffsetScene';
 import { collapseKinds, collapseOffsetScene } from './helpers/collapseOffsetScene';
-import { fitPointsToBezier } from '../src/math/spline';
+import { findCurveRegions } from '../src/math/regions';
+import { getAllGeoCurves } from '../src/math/intersection';
+import { computeNaturalFitHandles, fitPointsToBezier } from '../src/math/spline';
 import { resizeOffsetSpline } from '../src/math/offsetSpline';
 import { Vec2 } from '../src/math/vector';
 import { readFileSync } from 'node:fs';
@@ -1279,5 +1281,102 @@ test('six-lobed flower inward offset commits rolling-ball contours and survives 
 		assertSnapshotNear(canonical(sketch.takeSnapshot()), canonical(before), 'flower undo', 1e-7);
 		assert.ok(sketch.redo());
 		assertSnapshotNear(canonical(sketch.takeSnapshot()), canonical(after), 'flower redo', 1e-7);
+	}
+});
+
+test('mixed spline and arc inward offset trims swallowtails, preserves two clean regions, and survives edits', () => {
+	const sketch = new SketchDocument();
+	const fitCoords = [
+		new Vec2(75, 33.55),
+		new Vec2(71.6, 29.88),
+		new Vec2(67.25, 32.19),
+		new Vec2(64.75, 22.86),
+		new Vec2(66.63, 16.19),
+		new Vec2(71.88, 17.31),
+		new Vec2(75, 14.73),
+	];
+	let firstLineId = '';
+	let openIds: string[] = [];
+	sketch.withDeferredSolve(() => {
+		const p0 = sketch.addPoint(new Vec2(0, 12.75)).id;
+		const p1 = sketch.addPoint(new Vec2(0, 37.25)).id;
+		const c4 = sketch.addPoint(new Vec2(12.75, 37.25)).id;
+		const p2 = sketch.addPoint(new Vec2(12.75, 50)).id;
+		const p3 = sketch.addPoint(new Vec2(62.25, 50)).id;
+		const c1 = sketch.addPoint(new Vec2(62.25, 37.25)).id;
+		const p4 = sketch.addPoint(new Vec2(75, 37.25)).id;
+		const p5 = sketch.addPoint(new Vec2(75, 33.55)).id;
+		const splinePts = [p5, ...fitCoords.slice(1, -1).map(v => sketch.addPoint(v).id)];
+		const p6 = sketch.addPoint(new Vec2(75, 14.73)).id;
+		splinePts.push(p6);
+		const p7 = sketch.addPoint(new Vec2(75, 12.75)).id;
+		const c2 = sketch.addPoint(new Vec2(62.25, 12.75)).id;
+		const p8 = sketch.addPoint(new Vec2(62.25, 0)).id;
+		const p9 = sketch.addPoint(new Vec2(12.75, 0)).id;
+		const c3 = sketch.addPoint(new Vec2(12.75, 12.75)).id;
+
+		const handles = computeNaturalFitHandles(fitCoords, false);
+		handles[0] = { h1: new Vec2(75, 36.4), h2: new Vec2(75, 30.7) };
+		handles[handles.length - 1] = { h1: new Vec2(75, 17.3), h2: new Vec2(75, 12.16) };
+
+		firstLineId = sketch.addLine(p0, p1).id;
+		sketch.addArc(c4, p1, p2, 12.75, true);
+		sketch.addLine(p2, p3);
+		const arc1 = sketch.addArc(c1, p3, p4, 12.75, true).id;
+		const stubTop = sketch.addLine(p4, p5).id;
+		const splineId = sketch.addFitSpline(splinePts, undefined, false, undefined, false, handles).id;
+		const stubBot = sketch.addLine(p6, p7).id;
+		const arc2 = sketch.addArc(c2, p7, p8, 12.75, true).id;
+		sketch.addLine(p8, p9);
+		sketch.addArc(c3, p9, p0, 12.75, true);
+		openIds = [arc1, stubTop, splineId, stubBot, arc2];
+	});
+
+	const chain = toggleOrExtendChain(sketch, null, firstLineId, 'line', true)!;
+	assert.equal(chain.items.length, 10);
+	assert.equal(chain.isClosed, true);
+
+	// Open sub-chain must also trim both spline swallowtails against the adjacent arcs.
+	const openChain: OffsetChain = {
+		isClosed: false,
+		items: chain.items.filter(item => openIds.includes(item.id)),
+	};
+	const openGeom = calculateOffsetGeometry(sketch, openChain, 'one_side', 6, 0, true);
+	assert.ok(openGeom.isValid);
+	assert.deepEqual(
+		openGeom.sides[0].primitives.map(p => p.type),
+		['arc', 'spline', 'arc']
+	);
+
+	const denseSource = denseOffsetSource(sketch, chain);
+	const initial = calculateOffsetGeometry(sketch, chain, 'one_side', 6, 0, true);
+	assert.ok(initial.isValid);
+	assert.equal(offsetContourGroups(initial.sides[0].primitives).length, 1);
+	assert.equal(initial.sides[0].primitives.length, 8);
+	const created = sketch.withDeferredSolve(() => commitOffsetToSketch(sketch, chain, initial))!;
+	assert.equal(created.constraintIds.length, 1);
+	assert.ok(sketch.lastSolverResult!.finalError < 1e-8);
+	assert.equal(findCurveRegions(getAllGeoCurves(sketch)).length, 2);
+
+	sketch.clearHistory();
+	for (const distance of [2, 6, 10, 4, 6]) {
+		const before = sketch.takeSnapshot();
+		assert.ok(sketch.updateDimensionalConstraint(created.constraintIds[0], distance));
+		const c = sketch.constraints.get(created.constraintIds[0]) as OffsetConstraint;
+		const expected = calculateOffsetGeometry(sketch, chain, 'one_side', distance, 0, true);
+		assert.ok(expected.isValid);
+		assert.equal(offsetContourGroups(expected.sides[0].primitives).length, 1);
+		assertAppliedOffset(sketch, c.pairs.map(offsetPairChild), chain, expected);
+		const boundary = sampledOffsetBoundary(expected);
+		assertNoCrossings(boundary);
+		assertOffsetDistance(boundary, denseSource, distance, 0.06);
+		assert.equal(findCurveRegions(getAllGeoCurves(sketch)).length, 2);
+		assert.ok(sketch.lastSolverResult!.finalError < 1e-8);
+
+		const after = sketch.takeSnapshot();
+		assert.ok(sketch.undo());
+		assertSnapshotNear(canonical(sketch.takeSnapshot()), canonical(before), 'recess undo', 1e-7);
+		assert.ok(sketch.redo());
+		assertSnapshotNear(canonical(sketch.takeSnapshot()), canonical(after), 'recess redo', 1e-7);
 	}
 });

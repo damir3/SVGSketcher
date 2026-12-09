@@ -498,6 +498,102 @@ fn cut_section(
         primitives[id].shape.set_end(point);
     }
 }
+fn arc_fraction(shape: &Shape, pt: Point2) -> f64 {
+    let Shape::Arc(c, _, [a, b], cw) = shape else {
+        return 0.0;
+    };
+    let total = sweep(angle(*c, *a), angle(*c, *b), *cw);
+    if total < 1e-12 {
+        return 0.0;
+    }
+    let s = sweep(angle(*c, *a), angle(*c, pt), *cw);
+    if s > TAU - 1e-8 {
+        0.0
+    } else {
+        (s / total).clamp(0.0, 1.0)
+    }
+}
+fn arc_trace_param(shape: &Shape, len: usize, pt: Point2) -> (usize, f64) {
+    let scaled = arc_fraction(shape, pt) * (len - 1) as f64;
+    let index = (scaled.floor() as usize).min(len - 2);
+    (index, (scaled - index as f64).clamp(0.0, 1.0))
+}
+fn section_crossings(
+    ai: usize,
+    aj: usize,
+    aa: &[Point2],
+    bb: &[Point2],
+    paths: &[Option<Path>],
+    primitives: &[Primitive],
+) -> Vec<(usize, usize, f64, f64, Point2)> {
+    let arc_i = paths[ai].is_none() && matches!(primitives[ai].shape, Shape::Arc(..));
+    let arc_j = paths[aj].is_none() && matches!(primitives[aj].shape, Shape::Arc(..));
+    let mut hits = vec![];
+    match (arc_i, arc_j) {
+        (false, false) => {
+            for m in 0..aa.len() - 1 {
+                for n in 0..bb.len() - 1 {
+                    let Some(t) = intersection(aa[m], aa[m + 1], bb[n], bb[n + 1]) else {
+                        continue;
+                    };
+                    let pt = step(aa[m], sub(aa[m + 1], aa[m]), t);
+                    let dir = sub(bb[n + 1], bb[n]);
+                    let len = dot(dir, dir);
+                    let u = if len > 1e-20 {
+                        dot(sub(pt, bb[n]), dir) / len
+                    } else {
+                        0.0
+                    };
+                    if (-1e-9..=1.0 + 1e-9).contains(&u) {
+                        hits.push((m, n, t, u.clamp(0.0, 1.0), pt));
+                    }
+                }
+            }
+        }
+        (true, false) => {
+            let Shape::Arc(c, r, ..) = primitives[ai].shape else {
+                unreachable!()
+            };
+            for n in 0..bb.len() - 1 {
+                let delta = sub(bb[n + 1], bb[n]);
+                for u in roots(bb[n], delta, c, r) {
+                    if !(-1e-9..=1.0 + 1e-9).contains(&u) {
+                        continue;
+                    }
+                    let u = u.clamp(0.0, 1.0);
+                    let pt = step(bb[n], delta, u);
+                    if arc_contains(&primitives[ai].shape, pt) {
+                        let (m, t) = arc_trace_param(&primitives[ai].shape, aa.len(), pt);
+                        hits.push((m, n, t, u, pt));
+                    }
+                }
+            }
+            hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
+        }
+        (false, true) => {
+            let Shape::Arc(c, r, ..) = primitives[aj].shape else {
+                unreachable!()
+            };
+            for m in 0..aa.len() - 1 {
+                let delta = sub(aa[m + 1], aa[m]);
+                for t in roots(aa[m], delta, c, r) {
+                    if !(-1e-9..=1.0 + 1e-9).contains(&t) {
+                        continue;
+                    }
+                    let t = t.clamp(0.0, 1.0);
+                    let pt = step(aa[m], delta, t);
+                    if arc_contains(&primitives[aj].shape, pt) {
+                        let (n, u) = arc_trace_param(&primitives[aj].shape, bb.len(), pt);
+                        hits.push((m, n, t, u, pt));
+                    }
+                }
+            }
+            hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
+        }
+        (true, true) => unreachable!(),
+    }
+    hits
+}
 fn trim_collapsed_sections(
     paths: &mut [Option<Path>],
     primitives: &mut [Primitive],
@@ -509,10 +605,17 @@ fn trim_collapsed_sections(
             .iter()
             .map(|&i| trace(i, paths, primitives))
             .collect();
-        let bounds: Vec<_> = traces
+        let bounds: Vec<_> = active
             .iter()
-            .map(|v| {
-                v.iter().fold(
+            .zip(&traces)
+            .map(|(&id, v)| {
+                let pad = match &primitives[id].shape {
+                    Shape::Arc(c, r, [a, b], cw) if paths[id].is_none() => {
+                        r * (sweep(angle(*c, *a), angle(*c, *b), *cw) / 64.0).powi(2) / 8.0 + 1e-7
+                    }
+                    _ => 1e-7,
+                };
+                let b = v.iter().fold(
                     (
                         f64::INFINITY,
                         f64::NEG_INFINITY,
@@ -520,73 +623,66 @@ fn trim_collapsed_sections(
                         f64::NEG_INFINITY,
                     ),
                     |b, p| (b.0.min(p.x), b.1.max(p.x), b.2.min(p.y), b.3.max(p.y)),
-                )
+                );
+                (b.0 - pad, b.1 + pad, b.2 - pad, b.3 + pad)
             })
             .collect();
         let mut found = None;
         'search: for i in 0..active.len() {
             for j in i + 1..active.len() {
-                if (paths[active[i]].is_none()
-                    && !matches!(primitives[active[i]].shape, Shape::Line(..)))
-                    || (paths[active[j]].is_none()
-                        && !matches!(primitives[active[j]].shape, Shape::Line(..)))
+                let (ai, aj) = (active[i], active[j]);
+                let valid = |id: usize| {
+                    paths[id].is_some()
+                        || matches!(primitives[id].shape, Shape::Line(..) | Shape::Arc(..))
+                };
+                if !valid(ai) || !valid(aj) {
+                    continue;
+                }
+                if paths[ai].is_none()
+                    && paths[aj].is_none()
+                    && (matches!(primitives[ai].shape, Shape::Arc(..))
+                        || matches!(primitives[aj].shape, Shape::Arc(..)))
                 {
                     continue;
                 }
                 let a = bounds[i];
                 let b = bounds[j];
-                if a.1 < b.0 || b.1 < a.0 || a.3 < b.2 || b.3 < a.2 {
+                if a.1 < b.0 - 1e-7 || b.1 < a.0 - 1e-7 || a.3 < b.2 - 1e-7 || b.3 < a.2 - 1e-7 {
                     continue;
                 }
                 let aa = &traces[i];
                 let bb = &traces[j];
-                for m in 0..aa.len() - 1 {
-                    for n in 0..bb.len() - 1 {
-                        let Some(t) = intersection(aa[m], aa[m + 1], bb[n], bb[n + 1]) else {
-                            continue;
-                        };
-                        let pt = step(aa[m], sub(aa[m + 1], aa[m]), t);
-                        let dir = sub(bb[n + 1], bb[n]);
-                        let len = dot(dir, dir);
-                        let u = if len > 1e-20 {
-                            dot(sub(pt, bb[n]), dir) / len
-                        } else {
-                            0.0
-                        };
-                        if !(-1e-9..=1.0 + 1e-9).contains(&u) {
-                            continue;
-                        }
-                        if j == i + 1
-                            && dist(pt, *aa.last().unwrap()) < 1e-7
-                            && dist(pt, bb[0]) < 1e-7
-                        {
-                            continue;
-                        }
-                        if closed
-                            && i == 0
-                            && j == active.len() - 1
-                            && dist(pt, aa[0]) < 1e-7
-                            && dist(pt, *bb.last().unwrap()) < 1e-7
-                        {
-                            continue;
-                        }
-                        let mut section = vec![pt];
-                        section.extend_from_slice(&aa[m + 1..]);
-                        for v in &traces[i + 1..j] {
-                            section.extend_from_slice(v);
-                        }
-                        section.extend_from_slice(&bb[..=n]);
-                        section.push(pt);
-                        let loop_area = area(&section);
-                        let total_area = if closed {
-                            area(&traces.iter().flatten().copied().collect::<Vec<_>>())
-                        } else {
-                            f64::INFINITY
-                        };
-                        let forward = !closed || loop_area.abs() <= (total_area - loop_area).abs();
-                        found = Some((i, j, m, n, t, u.clamp(0.0, 1.0), pt, forward));
-                        break 'search;
+                for (m, n, t, u, pt) in
+                    section_crossings(active[i], active[j], aa, bb, paths, primitives)
+                {
+                    if j == i + 1 && dist(pt, *aa.last().unwrap()) < 1e-6 && dist(pt, bb[0]) < 1e-6
+                    {
+                        continue;
                     }
+                    if closed
+                        && i == 0
+                        && j == active.len() - 1
+                        && dist(pt, aa[0]) < 1e-6
+                        && dist(pt, *bb.last().unwrap()) < 1e-6
+                    {
+                        continue;
+                    }
+                    let mut section = vec![pt];
+                    section.extend_from_slice(&aa[m + 1..]);
+                    for v in &traces[i + 1..j] {
+                        section.extend_from_slice(v);
+                    }
+                    section.extend_from_slice(&bb[..=n]);
+                    section.push(pt);
+                    let loop_area = area(&section);
+                    let total_area = if closed {
+                        area(&traces.iter().flatten().copied().collect::<Vec<_>>())
+                    } else {
+                        f64::INFINITY
+                    };
+                    let forward = !closed || loop_area.abs() <= (total_area - loop_area).abs();
+                    found = Some((i, j, m, n, t, u, pt, forward));
+                    break 'search;
                 }
             }
         }
@@ -600,6 +696,12 @@ fn trim_collapsed_sections(
         } else {
             active[i..=j].to_vec()
         };
+        active.retain(|&id| match &primitives[id].shape {
+            Shape::Line([a, b], _) | Shape::Arc(_, _, [a, b], _) if paths[id].is_none() => {
+                dist(*a, *b) > 1e-7
+            }
+            _ => true,
+        });
     }
 }
 // Shared source geometry and join decisions for candidate and final passes.
