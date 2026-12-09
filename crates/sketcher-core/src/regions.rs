@@ -1927,9 +1927,19 @@ mod tests {
             },
         ];
         let regions = find_regions(&curves);
-        assert_eq!(regions.len(), 2, "expected main region + sliver outside line");
-        let main = regions.iter().max_by(|a, b| a.area.total_cmp(&b.area)).unwrap();
-        let sliver = regions.iter().min_by(|a, b| a.area.total_cmp(&b.area)).unwrap();
+        assert_eq!(
+            regions.len(),
+            2,
+            "expected main region + sliver outside line"
+        );
+        let main = regions
+            .iter()
+            .max_by(|a, b| a.area.total_cmp(&b.area))
+            .unwrap();
+        let sliver = regions
+            .iter()
+            .min_by(|a, b| a.area.total_cmp(&b.area))
+            .unwrap();
         assert!(
             main.rings[0].curve_ids.contains(&1),
             "main region must be closed along the vertical line"
@@ -1938,6 +1948,10 @@ mod tests {
             sliver.rings[0].curve_ids.contains(&1) && sliver.rings[0].curve_ids.contains(&3),
             "sliver region must be bounded by both the line and spline"
         );
-        assert!(sliver.area > 1e-4 && sliver.area < 1e-2, "sliver area={}", sliver.area);
+        assert!(
+            sliver.area > 1e-4 && sliver.area < 1e-2,
+            "sliver area={}",
+            sliver.area
+        );
     }
 }
