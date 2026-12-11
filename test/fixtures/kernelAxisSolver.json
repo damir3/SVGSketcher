@@ -454,9 +454,9 @@
       "callOptions": {},
       "expected": {
         "status": "UNDER_CONSTRAINED",
-        "iterations": 3,
-        "initialError": 40.464999999999996,
-        "finalError": 9.853262128771847e-21,
+        "iterations": 0,
+        "initialError": 0,
+        "finalError": 0,
         "degreesOfFreedom": 2,
         "constrainedParams": [
           "a.x",
@@ -468,15 +468,15 @@
           "origin.x",
           "origin.y"
         ],
-        "freeParametersCount": 4,
+        "freeParametersCount": 2,
         "equationsCount": 2,
         "values": {
-          "a.x": -5.773670163339719e-11,
-          "a.y": 1.279570144307836e-10,
+          "a.x": 0,
+          "a.y": 0,
           "b.x": 12.4,
           "b.y": -6.1
         },
-        "writes": 12
+        "writes": 2
       }
     },
     {
@@ -1392,9 +1392,9 @@
       "callOptions": {},
       "expected": {
         "status": "OVER_CONSTRAINED",
-        "iterations": 3,
-        "initialError": 80.965,
-        "finalError": 7.022499999999999,
+        "iterations": 0,
+        "initialError": 14.045,
+        "finalError": 14.045,
         "degreesOfFreedom": 2,
         "constrainedParams": [
           "a.x",
@@ -1406,15 +1406,15 @@
           "origin.x",
           "origin.y"
         ],
-        "freeParametersCount": 4,
+        "freeParametersCount": 2,
         "equationsCount": 3,
         "values": {
-          "a.x": 2.649999999900911,
-          "a.y": 1.279570144307836e-10,
+          "a.x": -3.7,
+          "a.y": 8.2,
           "b.x": 12.4,
           "b.y": -6.1
         },
-        "writes": 12
+        "writes": 0
       }
     },
     {

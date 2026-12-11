@@ -8,6 +8,9 @@ import { createWasmGeometryKernel } from '../src/kernel/wasm';
 import { ParamManager, NumericalSolver } from '../src/solver/solver';
 import { deserializeConstraint, type ConstraintSnapshot } from '../src/solver/constraints/serialization';
 import type { SolverOptions, SolverResult } from '../src/solver/types';
+import { SketchDocument } from '../src/model/sketch';
+import { CoincidentConstraint } from '../src/solver/constraints/coincident';
+import { DistanceConstraint } from '../src/solver/constraints/distance';
 
 interface Fixture {
 	name: string;
@@ -42,7 +45,7 @@ function close(actual: number, expected: number, absoluteTolerance = 1e-10): voi
 	assert.ok(Math.abs(actual - expected) <= absoluteTolerance + Math.abs(expected) * 1e-10, `${actual} ≠ ${expected}`);
 }
 
-describe('numerical solver results captured before Rust migration', () => {
+describe('numerical solver reference results', () => {
 	for (const fixture of fixtures) {
 		it(fixture.name, () => {
 			const manager = new ParamManager();
@@ -76,9 +79,60 @@ describe('numerical solver results captured before Rust migration', () => {
 			assert.deepEqual([...result.constrainedParams].sort(), fixture.expected.constrainedParams);
 			for (const [id, expected] of Object.entries(fixture.expected.values))
 				close(values.get(id)!, expected, fixture.coordinateTolerance);
-			assert.equal(writes, fixture.expected.writes, 'only accepted iterations apply state through parameter setters');
+			assert.equal(writes, fixture.expected.writes, 'only accepted states are applied through parameter setters');
 		});
 	}
+});
+
+it('keeps the base of an anchored rectangle exact after a dimension edit and on reload', () => {
+	const sketch = new SketchDocument();
+	const a = sketch.addPoint({ x: 0, y: 0 });
+	const b = sketch.addPoint({ x: 100, y: 0 });
+	const c = sketch.addPoint({ x: 100, y: 75 });
+	const d = sketch.addPoint({ x: 0, y: 75 });
+	assert.ok(sketch.addOriginCoincidentConstraint(a.id));
+	assert.ok(sketch.addHorizontalConstraint(a.id, b.id));
+	assert.ok(sketch.addVerticalConstraint(b.id, c.id));
+	assert.ok(sketch.addHorizontalConstraint(c.id, d.id));
+	assert.ok(sketch.addVerticalConstraint(d.id, a.id));
+	const height = sketch.addDistanceConstraint(b.id, c.id, 75, undefined, 'vertical');
+	assert.ok(height);
+	assert.ok(sketch.updateDimensionalConstraint(height.id, 80));
+	assert.deepEqual([a.x, a.y, b.y], [0, 0, 0]);
+	assert.equal(c.y, d.y);
+	assert.ok(Math.abs(c.y - 80) < 2e-6);
+
+	const snapshot = sketch.takeSnapshot();
+	snapshot.points[0].x = 5e-8;
+	snapshot.points[0].y = -5e-8;
+	snapshot.points[1].y = -9e-8;
+	snapshot.points[3].y -= 2e-8;
+	const reopened = new SketchDocument();
+	reopened.restoreSnapshot(snapshot);
+	const [p1, p2, p3, p4] = reopened.takeSnapshot().points;
+	assert.equal(reopened.lastSolverResult?.iterations, 0);
+	assert.deepEqual([p1.x, p1.y, p2.y], [0, 0, 0]);
+	assert.equal(p3.y, p4.y);
+});
+
+it('rejects a conflicting dimension when the origin constraint eliminates every variable', () => {
+	const manager = new ParamManager();
+	const point = { x: 1, y: 2 };
+	for (const axis of ['x', 'y'] as const) {
+		manager.register({
+			id: `p.${axis}`,
+			get: () => point[axis],
+			set: value => {
+				point[axis] = value;
+			},
+		});
+	}
+	const anchor = new CoincidentConstraint('anchor', 'origin', 'p');
+	const dimension = new DistanceConstraint('dimension', 'origin', 'p', 5, 1, undefined, 'horizontal');
+	const result = new NumericalSolver().solve(manager, [anchor, dimension]);
+	assert.equal(result.status, 'OVER_CONSTRAINED');
+	assert.equal(result.degreesOfFreedom, 0);
+	assert.deepEqual(point, { x: 1, y: 2 });
 });
 
 function simpleProblem(): KernelSolveProblem {
