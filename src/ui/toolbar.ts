@@ -21,7 +21,7 @@ interface ToolModeButtonMeta {
 }
 
 const TOOLBAR_SECTIONS: ReadonlyArray<{
-	title: string;
+	title?: string;
 	attr: 'data-tool' | 'data-constraint';
 	items: ToolbarButtonDef[];
 }> = [
@@ -39,6 +39,11 @@ const TOOLBAR_SECTIONS: ReadonlyArray<{
 			{ key: 'spline', icon: ICONS.spline_fit, title: 'Fit Point Spline', tooltip: 'Fit Spline' },
 			{ key: 'ellipse', icon: ICONS.ellipse, title: 'Ellipse (E)' },
 			{ key: 'text', icon: ICONS.text, title: 'Text' },
+		],
+	},
+	{
+		attr: 'data-tool',
+		items: [
 			{ key: 'circular_pattern', id: 'tool-circular-pattern', icon: ICONS.circular_pattern, title: 'Circular Pattern' },
 			{
 				key: 'rectangular_pattern',
@@ -180,7 +185,7 @@ export class Toolbar {
 		this.container.innerHTML = TOOLBAR_SECTIONS.map(
 			section => `
 		<div class="toolbar-section">
-			<div class="toolbar-title">${section.title}</div>
+			${section.title ? `<div class="toolbar-title">${section.title}</div>` : ''}
 			<div class="toolbar-grid">
 				${section.items
 					.map(
