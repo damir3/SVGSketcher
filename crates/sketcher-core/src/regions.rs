@@ -313,7 +313,17 @@ impl Geometry {
                     }
                 }
             }
-            Self::Circle(c, r) | Self::Arc(c, r, ..) => {
+            Self::Arc(..) => {
+                // Bound the swept arc instead of its entire supporting circle.
+                // Include the radial endpoints too, since the supplied endpoints
+                // need not lie exactly on the circle.
+                let bounds = crate::queries::bounds(self)?;
+                add(bounds.min);
+                add(bounds.max);
+                add(self.point(0.0));
+                add(self.point(1.0));
+            }
+            Self::Circle(c, r) => {
                 let d = Point2::new(r, r);
                 add(c - d);
                 add(c + d);
@@ -336,7 +346,11 @@ impl Geometry {
         if b.iter().any(|v| !v.is_finite()) || !extent.is_finite() {
             return None;
         }
-        let padding = 1e-3_f64.max(extent * 1e-4) + magnitude * f64::EPSILON * 32.0;
+        let scale = match *self {
+            Self::Arc(_, r, ..) => extent.max(2.0 * r),
+            _ => extent,
+        };
+        let padding = 1e-3_f64.max(scale * 1e-4) + magnitude * f64::EPSILON * 32.0;
         Some([
             b[0] - padding,
             b[1] - padding,
@@ -667,6 +681,25 @@ impl Graph {
             self.order.push(b);
         }
         self.adj[b].push((a, eid));
+    }
+    fn angular_order(&self) -> Vec<AdjList> {
+        self.adj
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let slice = a.as_slice();
+                if slice.len() <= 2 {
+                    return a.clone();
+                }
+                let origin = self.nodes[i];
+                let mut keyed: Vec<(usize, usize, f64)> = slice
+                    .iter()
+                    .map(|&(n, eid)| (n, eid, angle(origin, self.nodes[n])))
+                    .collect();
+                keyed.sort_by(|x, y| x.2.partial_cmp(&y.2).unwrap_or(std::cmp::Ordering::Equal));
+                AdjList::Heap(keyed.into_iter().map(|(n, eid, _)| (n, eid)).collect())
+            })
+            .collect()
     }
     fn remove_bridges(&mut self) {
         let mut discovery = vec![0u32; self.nodes.len()];
@@ -1491,54 +1524,37 @@ pub fn find_regions(curves: &[RegionCurve]) -> Vec<Region> {
             }
         }
     }
-    graph.remove_bridges();
-    let around: Vec<AdjList> = graph
-        .adj
-        .iter()
-        .enumerate()
-        .map(|(i, a)| {
-            let slice = a.as_slice();
-            if slice.len() <= 2 {
-                return a.clone();
-            }
-            let origin = graph.nodes[i];
-            let mut keyed: Vec<(usize, usize, f64)> = slice
-                .iter()
-                .map(|&(n, eid)| (n, eid, angle(origin, graph.nodes[n])))
-                .collect();
-            keyed.sort_by(|x, y| x.2.partial_cmp(&y.2).unwrap_or(std::cmp::Ordering::Equal));
-            AdjList::Heap(keyed.into_iter().map(|(n, eid, _)| (n, eid)).collect())
-        })
-        .collect();
-    let half_edge_count = graph.edges.len() * 2;
-    let mut visited = vec![false; half_edge_count];
-    let mut local_stamp = vec![0u32; half_edge_count];
-    let mut stamp = 0u32;
-    let mut local_hes = Vec::with_capacity(64);
+    // A graph of degree-two vertices consists entirely of cycles. No bridges
+    // need removing and either order of the two neighbours gives the same turn.
+    let around = if graph.adj.iter().all(|adj| adj.len() == 2) {
+        Cow::Borrowed(graph.adj.as_slice())
+    } else {
+        graph.remove_bridges();
+        Cow::Owned(graph.angular_order())
+    };
+    let mut visited = vec![false; graph.edges.len() * 2];
     let mut loops: Vec<(Ring, f64)> = vec![];
+    let mut nodes = vec![];
+    let mut edges = vec![];
     for &from in &graph.order {
         for &(to, start_eid) in graph.adj[from].as_slice() {
             let start_he = (start_eid << 1) | usize::from(from != graph.edges[start_eid].from);
             if visited[start_he] {
                 continue;
             }
-            stamp = stamp.wrapping_add(1);
-            if stamp == 0 {
-                local_stamp.fill(0);
-                stamp = 1;
-            }
-            local_hes.clear();
             let (mut a, mut b, mut eid) = (from, to, start_eid);
             let mut points = vec![];
-            let mut nodes = vec![];
-            let mut edges = vec![];
-            for _ in 0..10000 {
+            nodes.clear();
+            edges.clear();
+            // The cyclic order at each vertex gives every directed edge a unique
+            // successor and predecessor. Marking it on entry bounds the walk
+            // without truncating long contours or retracing their partial paths.
+            loop {
                 let he = (eid << 1) | usize::from(a != graph.edges[eid].from);
-                if local_stamp[he] == stamp {
+                if visited[he] {
                     break;
                 }
-                local_stamp[he] = stamp;
-                local_hes.push(he);
+                visited[he] = true;
                 points.push(graph.nodes[a]);
                 nodes.push(a);
                 edges.push(graph.edges[eid]);
@@ -1550,12 +1566,6 @@ pub fn find_regions(curves: &[RegionCurve]) -> Vec<Region> {
                 a = b;
                 b = next;
                 eid = next_eid;
-                if a == from && b == to {
-                    break;
-                }
-            }
-            for &he in &local_hes {
-                visited[he] = true;
             }
             if points.len() < 3 || a != from || b != to {
                 continue;
@@ -1720,6 +1730,58 @@ mod tests {
         let r = find_regions(&c);
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].area, 100.0);
+    }
+    #[test]
+    fn arc_candidates_follow_the_sweep_and_include_endpoint_tolerance() {
+        let arc = |cw| Geometry::Arc(p(0.0, 0.0), 10.0, p(8.0, -6.0), p(8.0, 6.0), cw);
+        let short = arc(false);
+        let long = arc(true);
+        let candidate = |g: &Geometry, x| {
+            let line = Geometry::Segment(p(x, -1.0), p(x, 1.0));
+            may_intersect(g, &line, g.bounds(), line.bounds())
+        };
+        assert!(candidate(&short, 10.0));
+        assert!(!candidate(&short, -10.0));
+        assert!(candidate(&long, -10.0));
+        assert!(!candidate(&long, 10.0));
+        let near_end = p(7.9997, 6.0004);
+        assert!(short.contains(near_end));
+        let [min_x, _, _, max_y] = short.bounds().unwrap();
+        assert!(min_x <= near_end.x && max_y >= near_end.y);
+    }
+    #[test]
+    fn long_projected_spline_contour_closes_in_both_directions() {
+        // Each cubic contributes 96 graph edges, crossing the old 10,000-step limit.
+        let count = 128;
+        let vertices: Vec<_> = (0..count)
+            .map(|i| {
+                let t = 2.0 * PI * i as f64 / count as f64;
+                p(t.cos(), t.sin())
+            })
+            .collect();
+        let mut curves: Vec<_> = (0..count)
+            .map(|id| RegionCurve {
+                id,
+                geometry: Geometry::Spline(
+                    vec![self_test_line(vertices[id], vertices[(id + 1) % count])],
+                    false,
+                ),
+            })
+            .collect();
+        for _ in 0..2 {
+            let regions = find_regions(&curves);
+            assert_eq!(regions.len(), 1);
+            assert_eq!(regions[0].rings.len(), 1);
+            let ring = &regions[0].rings[0];
+            assert!(ring.points.len() > 10_000);
+            assert_eq!(ring.curve_ids.len(), count);
+            assert!((regions[0].area - area(&vertices)).abs() < 1e-9);
+            for curve in &mut curves {
+                if let Geometry::Spline(segments, _) = &mut curve.geometry {
+                    segments[0].reverse();
+                }
+            }
+        }
     }
     #[test]
     fn region_issue_four_regions() {
