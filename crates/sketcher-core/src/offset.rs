@@ -1019,6 +1019,8 @@ mod tests {
             panic!("expected trimmed spline at index 4");
         };
         assert!(closed_spline.points.iter().all(|pt| pt.x < 69.0));
+        // A single interior fit point suffices, even at the two trimmed arc joins.
+        assert!(closed_spline.points.len() <= 3);
 
         // Open sub-chain (Arc-1, stub, Spline-1, stub, Arc-2) must trim the exact same crossings.
         let open_items = &items[3..=7];
@@ -1037,6 +1039,10 @@ mod tests {
             }
         }
         assert!(dist(open_prims[1].shape.start(), closed_spline.points[0]) < 1e-6);
+        let Shape::Spline(open_spline) = &open_prims[1].shape else {
+            panic!("expected trimmed spline at index 1");
+        };
+        assert!(open_spline.points.len() <= 3);
         assert!(
             dist(
                 open_prims[1].shape.end(),

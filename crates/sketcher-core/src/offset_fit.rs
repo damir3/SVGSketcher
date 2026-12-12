@@ -34,7 +34,14 @@ fn derivative(b: &CubicBezier, u: f64) -> Point2 {
     let vv = v * v;
     (b[1] - b[0]) * (3.0 * vv) + (b[2] - b[1]) * (6.0 * v * u) + (b[3] - b[2]) * (3.0 * uu)
 }
-fn generate(nodes: &[Node], start: usize, end: usize, params: &[f64], length: f64) -> CubicBezier {
+fn generate(
+    nodes: &[Node],
+    start: usize,
+    end: usize,
+    params: &[f64],
+    length: f64,
+    previous: Option<&CubicBezier>,
+) -> CubicBezier {
     let a = &nodes[start];
     let b = &nodes[end];
     let chord = b.p - a.p;
@@ -48,11 +55,22 @@ fn generate(nodes: &[Node], start: usize, end: usize, params: &[f64], length: f6
         let aa = a.t * b1;
         let bb = b.t * (-b2);
         let rhs = (nodes[start + j].p - a.p) - chord * (b2 + u * u * u);
-        c00 += aa.dot(aa);
-        c01 += aa.dot(bb);
-        c11 += bb.dot(bb);
-        x0 += aa.dot(rhs);
-        x1 += bb.dot(rhs);
+        // After the initial chord fit, Newton reparameterization can absorb
+        // tangential error. Favor normal error, retaining a small isotropic
+        // term to keep the solve well conditioned on nearly straight runs.
+        let tangent = previous.map(|prev| unit(derivative(prev, u)));
+        let metric = |v: Point2, w: Point2| {
+            let dot = v.dot(w);
+            match tangent {
+                Some(t) => v.cross(t) * w.cross(t) + 0.02 * dot,
+                None => dot,
+            }
+        };
+        c00 += metric(aa, aa);
+        c01 += metric(aa, bb);
+        c11 += metric(bb, bb);
+        x0 += metric(aa, rhs);
+        x1 += metric(bb, rhs);
     }
     let det = c00 * c11 - c01 * c01;
     let mut alpha = if fixed_a {
@@ -200,8 +218,10 @@ impl Fitter<'_> {
         };
         let mut stalled = 0;
         let mut previous_error = f64::INFINITY;
+        let mut prev = None;
         for iteration in 0..64 {
-            let curve = generate(nodes, start, end, &params, length);
+            let curve = generate(nodes, start, end, &params, length, prev.as_ref());
+            prev = Some(curve);
             let (error, split) = deviation(&curve, nodes, start, &params);
             if error < best.error {
                 best = Candidate {
@@ -219,10 +239,7 @@ impl Fitter<'_> {
                 self.cache.insert((start, end), value);
                 return value;
             }
-            if iteration >= 12
-                && best.error > TOLERANCE * 1.1
-                && best.error >= previous_error * 0.9999
-            {
+            if iteration >= 6 && best.error >= previous_error * 0.9999 {
                 stalled += 1;
             } else {
                 stalled = 0;
@@ -242,7 +259,9 @@ impl Fitter<'_> {
                 } else {
                     u
                 };
-                next.push(candidate.clamp((params[j - 1] + u) / 2.0, (u + params[j + 1]) / 2.0));
+                // Allow motion across several old sample intervals while preserving
+                // the ordering required by the two-sided deviation bound.
+                next.push(candidate.clamp(*next.last().unwrap(), 1.0));
             }
             next.push(1.0);
             params = next;
@@ -264,6 +283,46 @@ impl Fitter<'_> {
         }
         self.cache.insert((start, end), best);
         best
+    }
+    // A failed pairwise merge can still leave room to replace three cubics
+    // with two. Move the join toward the side with the smaller error, keeping
+    // the search bounded for interactive previews.
+    fn refit_pair(&mut self, pieces: &[Piece]) -> Option<[Piece; 2]> {
+        let [first, middle, last, ..] = pieces else {
+            return None;
+        };
+        let start = first.start;
+        let end = last.end;
+        let mut lo = middle.start;
+        let mut hi = middle.end;
+        for _ in 0..5 {
+            if hi <= lo + 1 {
+                break;
+            }
+            let mid = (lo + hi) / 2;
+            let a = self.approximate(start, mid);
+            let b = self.approximate(mid, end);
+            if a.error <= TOLERANCE && b.error <= TOLERANCE {
+                return Some([
+                    Piece {
+                        start,
+                        end: mid,
+                        curve: a.curve,
+                    },
+                    Piece {
+                        start: mid,
+                        end,
+                        curve: b.curve,
+                    },
+                ]);
+            }
+            if a.error > b.error {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        None
     }
     fn fit(&mut self, start: usize, end: usize, result: &mut Vec<Piece>) {
         let best = self.approximate(start, end);
@@ -306,31 +365,33 @@ pub(super) fn fit(nodes: &[Node], closed: bool) -> Vec<Piece> {
         .copied()
         .chain(std::iter::once(nodes.len() - 1))
     {
+        // Compact each run independently so neither type of merge can cross
+        // a protected corner or a closed-loop quarter boundary.
+        let first = result.len();
         fitter.fit(start, end, &mut result);
+        let mut i = first;
+        while i + 1 < result.len() {
+            let a = result[i].start;
+            let b = result[i + 1].end;
+            let best = fitter.approximate(a, b);
+            if best.error <= TOLERANCE {
+                result.splice(
+                    i..i + 2,
+                    [Piece {
+                        start: a,
+                        end: b,
+                        curve: best.curve,
+                    }],
+                );
+            } else if let Some(pair) = fitter.refit_pair(&result[i..]) {
+                result.splice(i..i + 3, pair);
+            } else {
+                i += 1;
+                continue;
+            }
+            i = i.saturating_sub(2).max(first);
+        }
         start = end;
-    }
-    let mut i = 0;
-    while i + 1 < result.len() {
-        if protected.contains(&result[i].end) {
-            i += 1;
-            continue;
-        }
-        let start = result[i].start;
-        let end = result[i + 1].end;
-        let best = fitter.approximate(start, end);
-        if best.error <= TOLERANCE {
-            result.splice(
-                i..i + 2,
-                [Piece {
-                    start,
-                    end,
-                    curve: best.curve,
-                }],
-            );
-            i = i.saturating_sub(1);
-        } else {
-            i += 1;
-        }
     }
     result
 }

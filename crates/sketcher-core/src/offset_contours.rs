@@ -562,6 +562,12 @@ pub(super) fn split(
                 Shape::Spline(_) => {
                     let mut nodes = vec![first.a.clone()];
                     nodes.extend(run.iter().map(|e| e.b.clone()));
+                    // At a cut between distinct primitives each owns its tangent.
+                    // Only corners shared by two spans of one spline need zero handles.
+                    if runs.len() > 1 {
+                        nodes[0].corner = false;
+                        nodes.last_mut().unwrap().corner = false;
+                    }
                     Shape::Spline(fitted(&nodes, d, runs.len() == 1, true))
                 }
                 _ => unreachable!(),
