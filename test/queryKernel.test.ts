@@ -250,7 +250,8 @@ test('WASM batches editor hit, snap and box queries without per-curve numerical 
 			isSnappingEnabled: false,
 		});
 		assert.equal(snap?.id, line.id);
-		assert.equal(calls, 1);
+		// One batch finds the nearest curve, another its neighbors for midpoints and intersections.
+		assert.equal(calls, 2);
 		calls = 0;
 		assert.equal(findTrimTargetNear(sketch, viewport, screen)?.id, line.id);
 		assert.equal(calls, 1);

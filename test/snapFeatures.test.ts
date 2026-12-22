@@ -42,7 +42,7 @@ test('midpoint wins over grid and follows a moving endpoint even with grid snaps
 	assert.deepEqual(target?.worldPos, new Vec2(20, 17));
 	assert.equal(snap(20.5, 17.5)?.feature?.kind, 'midpoint');
 	assert.equal(snap(20, 17, { isSnapModifierPressed: true }), null);
-	assert.equal(snap(20, 17, { isSnappingEnabled: false })?.feature, undefined);
+	assert.equal(snap(20.5, 17.5, { isSnappingEnabled: false })?.feature?.kind, 'midpoint');
 	assert.equal(snap(20, 17, { excludePointId: b.id })?.feature, undefined);
 	const point = place(target);
 	assert.equal(snap(20, 17)?.type, 'point');

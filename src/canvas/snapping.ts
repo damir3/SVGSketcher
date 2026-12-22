@@ -5,6 +5,7 @@ import { isWithinCurveSpan, type GeoCurve } from '../math/intersection';
 import { getQueryKernel } from '../math/queries';
 import { getAxisAlignment } from '../model/axisAlignment';
 import type { SketchDocument } from '../model/sketch';
+import { isAutoConstraintEnabled } from '../settings/preferences';
 import type { SketchLine, SketchPoint } from '../model/types';
 import type { Viewport } from './viewport';
 import { ORIGIN, Vec2 } from '../math/vector';
@@ -73,17 +74,16 @@ function snapLineToCoordinate(
 	sketch: SketchDocument,
 	viewport: Viewport,
 	world: Vec2,
-	nearestGrid: Vec2
+	nearestGrid: Vec2 | null
 ): Pick<SnapResult, 'worldPos' | 'screenPos'> | null {
 	const segment = line.toGeoCurve(sketch);
 	if (!segment) return null;
 	const { p1, p2 } = segment;
-	const coordinates = [
-		['x', nearestGrid.x],
-		['y', nearestGrid.y],
+	const coordinates: ['x' | 'y', number][] = [
 		['x', 0],
 		['y', 0],
-	] as const;
+	];
+	if (nearestGrid) coordinates.unshift(['x', nearestGrid.x], ['y', nearestGrid.y]);
 	let best: Pick<SnapResult, 'worldPos' | 'screenPos'> | null = null;
 	let bestDistance = SNAP_GEOMETRY_DISTANCE_PX;
 	for (const [axis, coordinate] of coordinates) {
@@ -142,6 +142,7 @@ export function findSnapTarget(
 	options: {
 		activeTool: ToolType;
 		isSnapModifierPressed: boolean;
+		/** Grid and alignment guides. Snaps to geometry and axes do not depend on it. */
 		isSnappingEnabled: boolean;
 		excludePointId?: string;
 		allowGrid?: boolean;
@@ -201,7 +202,9 @@ export function findSnapTarget(
 
 	const selectedSplineIds = getSelectedSplineIds(sketch);
 	const guides =
-		isSnappingEnabled && alignment && !excludePointId ? alignmentSearch(viewport, screenPos, alignment) : undefined;
+		isSnappingEnabled && alignment && !excludePointId && isAutoConstraintEnabled('alignment')
+			? alignmentSearch(viewport, screenPos, alignment)
+			: undefined;
 
 	for (const pt of sketch.points.values()) {
 		if (pt.id === excludePointId || excludedPointIds.has(pt.id)) continue;
@@ -260,20 +263,18 @@ export function findSnapTarget(
 
 	if (foundPoint) {
 		// Keep sharing the existing vertex when a quadrant is an ellipse control.
-		if (isSnappingEnabled) {
-			for (const group of [sketch.ellipses, sketch.ellipticalArcs]) {
-				for (const ellipse of group.values()) {
-					if (foundPoint.id === ellipse.majorAxisPointId || foundPoint.id === ellipse.minorAxisPointId) {
-						if (ellipse.type === 'elliptical_arc') {
-							const arc = ellipse.toGeoCurve(sketch);
-							if (!arc || !isWithinCurveSpan(foundPoint.worldPos, arc)) continue;
-						}
-						foundPoint.feature = {
-							kind: 'quadrant',
-							axis: foundPoint.id === ellipse.majorAxisPointId ? 'major' : 'minor',
-						};
-						return foundPoint;
+		for (const group of [sketch.ellipses, sketch.ellipticalArcs]) {
+			for (const ellipse of group.values()) {
+				if (foundPoint.id === ellipse.majorAxisPointId || foundPoint.id === ellipse.minorAxisPointId) {
+					if (ellipse.type === 'elliptical_arc') {
+						const arc = ellipse.toGeoCurve(sketch);
+						if (!arc || !isWithinCurveSpan(foundPoint.worldPos, arc)) continue;
 					}
+					foundPoint.feature = {
+						kind: 'quadrant',
+						axis: foundPoint.id === ellipse.majorAxisPointId ? 'major' : 'minor',
+					};
+					return foundPoint;
 				}
 			}
 		}
@@ -298,12 +299,12 @@ export function findSnapTarget(
 
 		candidates.push(prim);
 	}
-	const nearby: GeoCurve[] | undefined = isSnappingEnabled ? [] : undefined;
+	const nearby: GeoCurve[] = [];
 	const foundGeom = snapPrimitives(candidates, sketch, viewport, screenPos, geomSnapDistPx, nearby);
 	const referenceSnap =
 		references &&
 		snapReferenceCurves(references.curves, viewport, screenPos, foundGeom?.dist ?? geomSnapDistPx, nearby);
-	if (nearby?.length) {
+	if (nearby.length) {
 		const feature = findSnapFeature(nearby, viewport, screenPos, references?.curves);
 		if (feature) return feature;
 	}
@@ -317,9 +318,7 @@ export function findSnapTarget(
 		});
 
 	if (!allowGrid) return geometrySnap ?? guides?.result() ?? null;
-	if (!isSnappingEnabled || (geometrySnap && geometrySnap.type !== 'line')) {
-		return geometrySnap;
-	}
+	if (geometrySnap && geometrySnap.type !== 'line') return geometrySnap;
 
 	const world = viewport.screenToWorld(screenPos);
 	const { step, subStep } = viewport.getGridStep();
@@ -331,7 +330,8 @@ export function findSnapTarget(
 	);
 	if (geometrySnap) {
 		const line = geometrySnap.id ? sketch.lines.get(geometrySnap.id) : undefined;
-		const coordinateSnap = line && snapLineToCoordinate(line, sketch, viewport, world, nearestWorld);
+		const coordinateSnap =
+			line && snapLineToCoordinate(line, sketch, viewport, world, isSnappingEnabled ? nearestWorld : null);
 		return coordinateSnap ? { ...geometrySnap, ...coordinateSnap } : geometrySnap;
 	}
 
@@ -345,6 +345,7 @@ export function findSnapTarget(
 	if (axis) {
 		const isX = axis === 'x';
 		const snapToGrid =
+			isSnappingEnabled &&
 			Math.abs(isX ? screenPos.x - nearestScreen.x : screenPos.y - nearestScreen.y) <= SNAP_GRID_DISTANCE_PX;
 		return {
 			type: 'line',
@@ -361,7 +362,7 @@ export function findSnapTarget(
 	const aligned = guides?.result();
 	if (aligned) return aligned;
 
-	if (screenPos.distanceTo(nearestScreen) <= SNAP_GRID_DISTANCE_PX) {
+	if (isSnappingEnabled && screenPos.distanceTo(nearestScreen) <= SNAP_GRID_DISTANCE_PX) {
 		return {
 			type: 'grid',
 			worldPos: nearestWorld,
@@ -386,9 +387,12 @@ function addSnapConstraint(sketch: SketchDocument, pointId: string, snap: SnapRe
 		return;
 	}
 	if (!snap?.id) return;
-	if (snap.feature && snap.type !== 'point') {
-		if (applySnapFeature(sketch, pointId, snap.id, snap.feature)) {
-			showToast(`Point constrained to ${snap.feature.kind}`);
+	const { feature } = snap;
+	// The point keeps its place at the midpoint, but is only held on the curve.
+	const attachesFeature = feature?.kind !== 'midpoint' || isAutoConstraintEnabled('midpoint');
+	if (feature && snap.type !== 'point' && attachesFeature) {
+		if (applySnapFeature(sketch, pointId, snap.id, feature)) {
+			showToast(`Point constrained to ${feature.kind}`);
 		}
 		return;
 	}
@@ -434,6 +438,7 @@ function detectAxisAlignment(p1: Vec2, p2: Vec2): 'horizontal' | 'vertical' | nu
 }
 
 export function applyAutoOrientation(sketch: SketchDocument, p1Id: string, p2Id: string): void {
+	if (!isAutoConstraintEnabled('orientation')) return;
 	const p1 = sketch.getPoint(p1Id);
 	const p2 = sketch.getPoint(p2Id);
 	if (!p1 || !p2) return;
@@ -456,7 +461,10 @@ export function computeAxisSnappedWorldPos(
 	snap: SnapResult | null,
 	isSnapModifierPressed: boolean
 ): { pos: Vec2; axis: 'horizontal' | 'vertical' | null } {
-	const axis = isSnapModifierPressed || snap ? null : detectAxisAlignment(startPos, targetPos);
+	const axis =
+		isSnapModifierPressed || snap || !isAutoConstraintEnabled('orientation')
+			? null
+			: detectAxisAlignment(startPos, targetPos);
 	if (axis === 'horizontal') return { pos: new Vec2(targetPos.x, startPos.y), axis };
 	if (axis === 'vertical') return { pos: new Vec2(startPos.x, targetPos.y), axis };
 	return { pos: targetPos, axis: null };

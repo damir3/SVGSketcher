@@ -14,6 +14,10 @@ import { SketchDocument } from '../src/model/sketch';
 import { buildTraceGeometry } from '../src/model/imageTrace/build';
 import { traceImage } from '../src/model/imageTrace/trace';
 import { cloneTraceSettings, DEFAULT_TRACE_SETTINGS } from '../src/model/imageTrace/types';
+import { setAutoConstraintEnabled } from '../src/settings/preferences';
+
+// Off by default.
+setAutoConstraintEnabled('equal', true);
 
 type XY = [number, number];
 

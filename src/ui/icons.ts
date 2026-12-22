@@ -96,6 +96,7 @@ import fitView from '../assets/icons/fit-view.svg?raw';
 import exportIcon from '../assets/icons/export.svg?raw';
 import openIcon from '../assets/icons/open.svg?raw';
 import parameters from '../assets/icons/parameters.svg?raw';
+import settings from '../assets/icons/settings.svg?raw';
 import github from '../assets/icons/github.svg?raw';
 import themeLight from '../assets/icons/theme-light.svg?raw';
 import themeDark from '../assets/icons/theme-dark.svg?raw';
@@ -215,4 +216,5 @@ export const ICONS = {
 	export: exportIcon,
 	open: openIcon,
 	parameters,
+	settings,
 };

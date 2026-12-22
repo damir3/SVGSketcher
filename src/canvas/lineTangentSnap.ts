@@ -1,6 +1,7 @@
 import { isWithinCurveSpan, type GeoArc, type GeoCircle } from '../math/intersection';
 import { Vec2 } from '../math/vector';
 import type { SketchDocument } from '../model/sketch';
+import { isAutoConstraintEnabled } from '../settings/preferences';
 import { SNAP_FEATURE_DISTANCE_PX } from './distances';
 import type { SnapResult } from './tools/types';
 
@@ -49,6 +50,7 @@ export function findCommonTangent(
 	cursor: Vec2,
 	zoom: number
 ): CommonTangentSnap | null {
+	if (!isAutoConstraintEnabled('tangent')) return null;
 	if (!from.id || !to.id || to.type !== 'circle' || (to.feature && to.feature.kind !== 'quadrant')) return null;
 	const first = (sketch.circles.get(from.id) ?? sketch.arcs.get(from.id))?.toGeoCurve(sketch);
 	const second = (sketch.circles.get(to.id) ?? sketch.arcs.get(to.id))?.toGeoCurve(sketch);
@@ -126,6 +128,7 @@ export function findTangentSnap(
 	reach: number,
 	length?: number
 ): TangentSnap | null {
+	if (!isAutoConstraintEnabled('tangent')) return null;
 	if (snap?.type === 'circle' && snap.id && length === undefined && snap.feature?.kind !== 'intersection') {
 		const curve = (sketch.circles.get(snap.id) ?? sketch.arcs.get(snap.id))?.toGeoCurve(sketch);
 		if (curve) {

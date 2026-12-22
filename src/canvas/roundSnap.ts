@@ -1,4 +1,5 @@
 import { Vec2 } from '../math/vector';
+import { isAutoConstraintEnabled } from '../settings/preferences';
 import type { SketchArc, SketchCircle } from '../model/types';
 import { SNAP_EQUAL_RADIUS_DISTANCE_PX, SNAP_POINT_DISTANCE_PX } from './distances';
 import { highlightRoundCurve, renderSnapMarker } from './snapPreview';
@@ -13,14 +14,7 @@ function roundCurves({ sketch }: ToolContext) {
 }
 
 export function concentricTarget(ctx: ToolContext, snap: SnapResult | null): Round | undefined {
-	if (
-		ctx.isSnapModifierPressed ||
-		ctx.isSnappingEnabled === false ||
-		snap?.type !== 'point' ||
-		!snap.id ||
-		snap.feature
-	)
-		return;
+	if (ctx.isSnapModifierPressed || snap?.type !== 'point' || !snap.id || snap.feature) return;
 	for (const curves of roundCurves(ctx)) {
 		for (const curve of curves.values()) {
 			if (curve.centerId === snap.id) return curve;
@@ -36,7 +30,11 @@ export function matchRadius<T extends Geometry>(
 ): RadiusMatch<T> {
 	const { viewport, sketch } = ctx;
 	const { radius, center } = geometry;
-	if (ctx.isSnapModifierPressed || ctx.isSnappingEnabled === false || radius * viewport.zoom <= SNAP_POINT_DISTANCE_PX)
+	if (
+		!isAutoConstraintEnabled('equal') ||
+		ctx.isSnapModifierPressed ||
+		radius * viewport.zoom <= SNAP_POINT_DISTANCE_PX
+	)
 		return geometry;
 
 	const min = viewport.screenToWorld({ x: 0, y: viewport.height });

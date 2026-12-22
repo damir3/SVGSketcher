@@ -7,6 +7,10 @@ import { ArcTool, CircleTool, LineTool, type ToolType } from '../src/canvas/tool
 import { Vec2 } from '../src/math/vector';
 import { FIXED_REFERENCE_PREFIX, SketchDocument } from '../src/model/sketch';
 import { SketchPoint } from '../src/model/types';
+import { setAutoConstraintEnabled } from '../src/settings/preferences';
+
+// Off by default.
+setAutoConstraintEnabled('equal', true);
 
 function scene(tool: ToolType = 'point') {
 	const sketch = new SketchDocument();
@@ -376,4 +380,20 @@ test('pressing and releasing the snap modifier refreshes guides while a dimensio
 	enter();
 	active.cancel?.();
 	assert.deepEqual(constraints(), ['vertical']);
+});
+
+test('the snapping toggle covers the grid and guides but keeps axes and curve features', () => {
+	const { pt, snap, sketch, canvas } = scene();
+	pt(-40, 20.5);
+	sketch.addLine(pt(20, -31).id, pt(60, 47).id);
+	assert.equal(snap(10.3, 70.3)?.type, 'grid');
+	assert.ok(snap(-70.3, 20.2)?.alignment);
+	canvas.toggleSnapping();
+	assert.equal(snap(10.3, 70.3), null);
+	assert.equal(snap(-70.3, 20.2), null);
+	// On an axis the point stays under the cursor instead of moving to a grid line.
+	const axis = snap(-50.3, 0.5);
+	assert.equal(axis?.id, 'axis_x');
+	assert.ok(axis!.worldPos.distanceTo({ x: -50.3, y: 0 }) < 1e-6);
+	assert.equal(snap(40.2, 8.1)?.feature?.kind, 'midpoint');
 });

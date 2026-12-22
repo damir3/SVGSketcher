@@ -9,6 +9,10 @@ import { Vec2 } from '../src/math/vector';
 import { FIXED_REFERENCE_PREFIX, SketchDocument } from '../src/model/sketch';
 import { SketchCircle, SketchPoint } from '../src/model/types';
 import { EqualRadiusConstraint } from '../src/solver/constraints';
+import { setAutoConstraintEnabled } from '../src/settings/preferences';
+
+// Off by default.
+setAutoConstraintEnabled('equal', true);
 
 function scene(tool: CircleTool | ArcTool) {
 	const sketch = new SketchDocument();
@@ -109,7 +113,7 @@ for (const kind of ['circle', 'arc']) {
 		assert.equal(curve.radius, 20.5);
 	});
 
-	test(kind + ' clears inferred constraints on cancel, modifier and snap toggle', () => {
+	test(kind + ' clears inferred constraints on cancel and modifier, but not on snap toggle', () => {
 		const tool = kind === 'circle' ? new CircleTool() : new ArcTool();
 		const { sketch, pt, flags, click, move, constraints } = scene(tool);
 		sketch.addCircle(pt(40, 30).id, 8);
@@ -126,11 +130,12 @@ for (const kind of ['circle', 'arc']) {
 		if (kind === 'arc') click(40, 50);
 		assert.deepEqual(constraints(), []);
 		flags.isSnapModifierPressed = false;
+		// The toggle covers only the grid and alignment guides.
 		flags.isSnappingEnabled = false;
 		click(-60, 30);
 		click(-51.8, 30);
 		if (kind === 'arc') click(-60, 38);
-		assert.deepEqual(constraints(), []);
+		assert.deepEqual(constraints(), ['concentric', 'equal_radius']);
 	});
 }
 

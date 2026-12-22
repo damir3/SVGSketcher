@@ -1,5 +1,6 @@
 import { projectPointOntoLine, projectPointOntoSegment, Vec2 } from '../math/vector';
 import type { SketchDocument } from '../model/sketch';
+import { isAutoConstraintEnabled } from '../settings/preferences';
 import { SNAP_FEATURE_DISTANCE_PX, SNAP_POINT_DISTANCE_PX } from './distances';
 import type { LineSnap } from './lineGuideSnap';
 import type { Viewport } from './viewport';
@@ -47,7 +48,10 @@ export function findLineDirectionSnap(
 	}
 	if (snap && snap.type !== 'grid' && (snap.type !== 'line' || snap.feature || length !== undefined)) return null;
 
+	const canParallel = isAutoConstraintEnabled('parallel');
+	const canPerpendicular = isAutoConstraintEnabled('perpendicular');
 	if (snap?.type === 'line') {
+		if (!canPerpendicular) return null;
 		const line = snap.id && sketch.lines.get(snap.id);
 		if (!line || line.isSplineHandle) return null;
 		const segment = line.toGeoCurve(sketch);
@@ -61,8 +65,9 @@ export function findLineDirectionSnap(
 		return { kind: 'perpendicular', lineId: line.id, end: foot.point };
 	}
 
+	if (!canParallel && !canPerpendicular) return null;
 	// Keep the existing horizontal / vertical inference on an equal match.
-	const axisError = Math.min(Math.abs(delta.x), Math.abs(delta.y));
+	const axisError = isAutoConstraintEnabled('orientation') ? Math.min(Math.abs(delta.x), Math.abs(delta.y)) : Infinity;
 	let best: LineDirectionSnap | null = null;
 	let bestError = tolerance;
 	let bestDistance = Infinity;
@@ -76,8 +81,8 @@ export function findLineDirectionSnap(
 			if (!a || !b) continue;
 			const direction = new Vec2().subVectors(b, a).normalizeOrNull(1e-9);
 			if (!direction) continue;
-			const parallel = Math.abs(delta.cross(direction));
-			const perpendicular = Math.abs(delta.dot(direction));
+			const parallel = canParallel ? Math.abs(delta.cross(direction)) : Infinity;
+			const perpendicular = canPerpendicular ? Math.abs(delta.dot(direction)) : Infinity;
 			const error = Math.min(parallel, perpendicular);
 			if (error >= axisError - 1e-9 || error > bestError + 1e-9) continue;
 			const distance = Math.min(projectPointOntoSegment(start, a, b).dist, projectPointOntoSegment(cursor, a, b).dist);

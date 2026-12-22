@@ -32,6 +32,7 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export'): strin
 			[item('new', 'New', newDocument, 'N'), item('import', 'Open…', ICONS.open, 'O')],
 			[svgAction === 'save' ? item('save', 'Save…', save, 'S') : item('export', 'Export SVG…', ICONS.export, 'E')],
 			[item('add-image', 'Add Image…', ICONS.image)],
+			[item('settings', 'Settings…', ICONS.settings)],
 		]),
 		menu('Edit', [
 			[item('undo', 'Undo', ICONS.undo, 'Z'), item('redo', 'Redo', ICONS.redo, 'Z', 'shift')],

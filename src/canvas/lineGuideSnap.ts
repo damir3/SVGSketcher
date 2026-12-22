@@ -1,5 +1,6 @@
 import { projectPointOntoLine, projectPointOntoSegment, type Vec2 } from '../math/vector';
 import type { SketchDocument } from '../model/sketch';
+import { isAutoConstraintEnabled } from '../settings/preferences';
 import { SNAP_EQUAL_LENGTH_DISTANCE_PX, SNAP_EXTENSION_DISTANCE_PX, SNAP_POINT_DISTANCE_PX } from './distances';
 import type { SnapResult } from './tools/types';
 import type { Viewport } from './viewport';
@@ -19,6 +20,7 @@ export function findLineGuides(
 	const min = viewport.screenToWorld({ x: 0, y: viewport.height });
 	const max = viewport.screenToWorld({ x: viewport.width, y: 0 });
 	const span = start?.distanceTo(cursor) ?? 0;
+	const canMatchLength = start && span * zoom > SNAP_POINT_DISTANCE_PX && isAutoConstraintEnabled('equal');
 	let equal: EqualLengthSnap | undefined;
 	let extension: LineSnap | undefined;
 	let lengthError = Math.min(SNAP_EQUAL_LENGTH_DISTANCE_PX / zoom, span * 0.05);
@@ -34,7 +36,7 @@ export function findLineGuides(
 			const length = a.distanceTo(b);
 			if (length < 1e-9) continue;
 			const error = Math.abs(length / lengthScale - span);
-			const matchLength = start && span * zoom > SNAP_POINT_DISTANCE_PX && error <= lengthError + 1e-9;
+			const matchLength = canMatchLength && error <= lengthError + 1e-9;
 			const foot = projectPointOntoLine(cursor, a, b);
 			const from = foot.t < 0 ? a : foot.t > 1 ? b : undefined;
 			const matchExtension =

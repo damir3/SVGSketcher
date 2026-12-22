@@ -15,6 +15,7 @@ import { REFUSAL_TOAST_MS } from './ui/toast';
 import { DimensionModal } from './ui/modal';
 import { DeleteConstraintDialog, type ConfirmConstraintDelete } from './ui/delete-constraint-dialog';
 import { ParametersPopup } from './ui/parameters-popup';
+import { SettingsDialog } from './ui/settings-dialog';
 import { bindHeaderMenus, headerMenus } from './ui/headerMenus';
 import { downloadSvg } from './ui/svgSave';
 import { ICONS } from './ui/icons';
@@ -23,6 +24,7 @@ import { setToolIconProvider } from './ui/panels/tools/iconProvider';
 import { preloadFonts, setOnFontLoaded } from './canvas/fonts';
 import { initializeGeometryKernel } from './kernel/browser';
 import { cycleTheme, getNextTheme, initTheme, onThemeChange } from './theme/themeController';
+import { initPreferences } from './settings/preferences';
 
 const PIXELS_PER_INCH = 96;
 const PIXELS_PER_MILLIMETER = PIXELS_PER_INCH / 25.4;
@@ -100,7 +102,7 @@ function initApp(options: SketcherOptions): void {
 			<div class="sketch-name" id="sketch-name">Untitled Sketch</div>
 
 			<div class="header-actions">
-				<button class="btn-header btn-icon active" id="btn-snap-header" title="Toggle Snapping" aria-label="Toggle Snapping">
+				<button class="btn-header btn-icon active" id="btn-snap-header" title="Toggle Grid and Guide Snapping" aria-label="Toggle Grid and Guide Snapping">
 					${ICONS.snap}
 				</button>
 				<div class="construction-control">
@@ -120,6 +122,9 @@ function initApp(options: SketcherOptions): void {
 				<div class="header-divider"></div>
 				<button class="btn-header btn-icon" id="btn-parameters" title="Parameters (${isMac ? 'Cmd+P' : 'Ctrl+P'})" aria-label="Parameters">
 					${ICONS.parameters}
+				</button>
+				<button class="btn-header btn-icon" id="btn-settings-header" title="Settings" aria-label="Settings" aria-haspopup="dialog">
+					${ICONS.settings}
 				</button>
 				<div class="header-divider"></div>
 				<a class="btn-header btn-icon" href="https://github.com/damir3/SVGSketcher" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub">
@@ -265,6 +270,11 @@ function initApp(options: SketcherOptions): void {
 		paramModal.toggle();
 	});
 
+	const settingsDialog = new SettingsDialog();
+	for (const id of ['btn-settings', 'btn-settings-header']) {
+		document.getElementById(id)!.addEventListener('click', () => settingsDialog.open());
+	}
+
 	// Connect callbacks
 	interaction.onEditDimension = (constraint, screenPos, isNew) => {
 		dimModal.open(constraint, screenPos, isNew);
@@ -321,7 +331,7 @@ function initApp(options: SketcherOptions): void {
 	svg.addEventListener('mousemove', e => {
 		const rect = svg.getBoundingClientRect();
 		const screen = new Vec2(e.clientX - rect.left, e.clientY - rect.top);
-		const snap = interaction.isSnappingEnabled ? interaction.findSnap(screen) : null;
+		const snap = interaction.findSnap(screen);
 		const world = snap ? snap.worldPos : viewport.screenToWorld(screen);
 		const { subStep } = viewport.getGridStep();
 		const decimals = subStep < 0.1 ? 2 : 1;
@@ -874,6 +884,7 @@ export async function startSketcher(options: SketcherOptions = {}): Promise<void
 	preloadFonts();
 	// Apply the saved theme before rendering the canvas.
 	initTheme();
+	initPreferences();
 	try {
 		await initializeGeometryKernel();
 	} catch (error) {

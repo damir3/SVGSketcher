@@ -12,6 +12,7 @@ import { findLineDirectionSnap, type LineDirectionSnap } from '../../lineDirecti
 import { findLineGuides, type EqualLengthSnap, type LineSnap } from '../../lineGuideSnap';
 import { findCommonTangent, tangentOrigins, type CommonTangentSnap, type TangentSnap } from '../../lineTangentSnap';
 import { renderCuttingPlaneMarks } from '../../cuttingPlane';
+import { isAutoConstraintEnabled } from '../../../settings/preferences';
 import { VariationToolPanel } from '../../../ui/panels/tools';
 import { dispatchToolModeChange } from '../modeChangeEvent';
 
@@ -270,29 +271,33 @@ export class LineTool extends BaseTool {
 
 	private initialSnap(world: Vec2, snap: SnapResult | null): LineSnap | null {
 		if (this.ctx.isSnapModifierPressed) return null;
-		if (this.ctx.isSnappingEnabled === false) return snap?.alignment ? null : snap;
+		snap = this.withoutDisabledSnap(snap);
 		if (snap && snap.type !== 'grid' && !snap.alignment) return snap;
 		return findLineGuides(this.ctx.sketch, this.ctx.viewport, world).extension ?? snap;
 	}
 
+	/** The pointer may still hold a grid or guide snap from before snapping was turned off. */
+	private withoutDisabledSnap(snap: LineSnap | null): LineSnap | null {
+		return this.ctx.isSnappingEnabled === false && (snap?.type === 'grid' || snap?.alignment) ? null : snap;
+	}
+
 	private getSegmentGeometry(start: Vec2, world: Vec2, snap: LineSnap | null): LineGeometry {
-		if (this.ctx.isSnapModifierPressed) snap = null;
+		snap = this.ctx.isSnapModifierPressed ? null : this.withoutDisabledSnap(snap);
 		const length = this.popup.isLocked('length') ? this.popup.getNumericValue('length') : undefined;
 		const angle = this.popup.isLocked('angle') ? this.popup.getNumericValue('angle') : undefined;
 		// Snapping works from the first click to the cursor. Dimensions describe the whole line.
 		const lengthScale = this.mode === 'midpoint' ? 2 : 1;
 		const reach = length === undefined ? undefined : length / lengthScale;
-		const snapping = this.ctx.isSnappingEnabled !== false && !this.ctx.isSnapModifierPressed;
-		const canInfer = angle === undefined && snapping;
+		const canInfer = angle === undefined && !this.ctx.isSnapModifierPressed;
 		// A guide must not mask a tangent, extension, direction or equal-length inference.
-		const aligned = snap?.alignment && canInfer && length === undefined ? snap : null;
+		const aligned = snap?.alignment && canInfer && length === undefined ? this.withoutOwnGuide(snap, world) : null;
 		if (snap?.alignment) snap = null;
 		if (canInfer && length === undefined && this.start && typeof this.start !== 'string' && snap) {
 			const common = findCommonTangent(this.ctx.sketch, this.start, snap, world, this.ctx.viewport.zoom);
 			if (common) return { start: common.start, end: common.end, length, angle, inference: common, snap: null };
 		}
 		const guides =
-			snapping && length === undefined && (!snap || snap.type === 'grid')
+			!this.ctx.isSnapModifierPressed && length === undefined && (!snap || snap.type === 'grid')
 				? findLineGuides(this.ctx.sketch, this.ctx.viewport, world, start, lengthScale)
 				: undefined;
 		if (guides?.extension && canInfer) snap = guides.extension;
@@ -322,6 +327,16 @@ export class LineTool extends BaseTool {
 			snap = { ...snap, worldPos: end, screenPos: this.ctx.viewport.worldToScreen(end) };
 		const from = this.mode === 'midpoint' ? start.clone().multiplyScalar(2).sub(end) : start;
 		return { start: from, end, length, angle, inference, snap, equal };
+	}
+
+	/** A guide from the start of the line itself would make it horizontal or vertical. */
+	private withoutOwnGuide(snap: LineSnap, world: Vec2): LineSnap | null {
+		if (isAutoConstraintEnabled('orientation')) return snap;
+		const { x, y } = snap.alignment!;
+		const alignment = { x: x === this.start ? undefined : x, y: y === this.start ? undefined : y };
+		if (!alignment.x && !alignment.y) return null;
+		const worldPos = new Vec2(alignment.x ? snap.worldPos.x : world.x, alignment.y ? snap.worldPos.y : world.y);
+		return { ...snap, alignment, worldPos, screenPos: this.ctx.viewport.worldToScreen(worldPos) };
 	}
 
 	private resolveEnd(start: Vec2, world: Vec2, snap: SnapResult | null, length?: number, angle?: number) {

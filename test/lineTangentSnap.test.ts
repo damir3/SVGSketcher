@@ -207,7 +207,8 @@ test('common tangents respect existing vertices, explicit dimensions and snappin
 		flags.isSnapModifierPressed = mode === 'modifier';
 		flags.isSnappingEnabled = mode !== 'disabled';
 		click(84, 32);
-		assert.ok(constraints().filter(t => t === 'tangent_line_circle').length < 2, mode);
+		// Snapping only switches the grid and alignment guides.
+		assert.equal(constraints().filter(t => t === 'tangent_line_circle').length === 2, mode === 'disabled', mode);
 		if (existing) {
 			assert.equal([...sketch.lines.values()][0].p1Id, existing.id);
 			assert.equal(existing.x, 40);
@@ -347,6 +348,6 @@ test('interior points, distant cursor positions and explicit overrides do not cr
 		flags.isSnapModifierPressed = mode === 'modifier';
 		flags.isSnappingEnabled = mode !== 'disabled';
 		click(mode === 'outside tolerance' ? 63 : 58, mode === 'outside tolerance' ? 60 : 64);
-		assert.equal(constraints().includes('tangent_line_circle'), false, mode);
+		assert.equal(constraints().includes('tangent_line_circle'), mode === 'disabled', mode);
 	}
 });

@@ -44,6 +44,10 @@ import {
 } from '../src/solver/constraints';
 import type { ToolContext, ToolMouseEvent } from '../src/canvas/tools/types';
 import { Vec2 } from '../src/math/vector';
+import { setAutoConstraintEnabled } from '../src/settings/preferences';
+
+// Off by default.
+setAutoConstraintEnabled('equal', true);
 
 function createMockContext(sketch: SketchDocument): { ctx: ToolContext; isConstruction: { value: boolean } } {
 	const isConstruction = { value: false };
@@ -360,7 +364,7 @@ describe('Line direction and length snaps', () => {
 		assert.deepEqual([...sketch.constraints.values()].map(c => c.type).sort(), ['equal_length', 'midpoint']);
 	});
 
-	it('respects the global toggle and Cmd/Ctrl at either end', () => {
+	it('Cmd/Ctrl bypasses an extension at either end, the snapping toggle does not', () => {
 		for (const modifier of [false, true]) {
 			const { sketch, tool, ctx, event } = scene();
 			ctx.isSnappingEnabled = modifier;
@@ -368,9 +372,11 @@ describe('Line direction and length snaps', () => {
 			tool.onMouseDown(event(109.4, 85.8));
 			tool.onMouseDown(event(50, 5));
 			tool.cancel();
-			assert.equal(sketch.constraints.size, 0);
 			const line = [...sketch.lines.values()].at(-1)!;
-			assert.ok(sketch.getPoint(line.p1Id)!.distanceTo(new Vec2(109.4, 85.8)) < 1e-6);
+			const moved = sketch.getPoint(line.p1Id)!.distanceTo(new Vec2(109.4, 85.8));
+			assert.equal(moved < 1e-6, modifier);
+			assert.equal([...sketch.constraints.values()].some(c => c.type === 'point_on_line'), !modifier);
+			if (modifier) assert.equal(sketch.constraints.size, 0);
 		}
 	});
 
@@ -566,14 +572,17 @@ describe('Line direction and length snaps', () => {
 		assert.equal(sketch.constraints.size, 0);
 	});
 
-	it('suppresses inference when snapping is off or the modifier is held', () => {
+	it('suppresses inference while the modifier is held, but not when snapping is off', () => {
 		for (const modifier of [true, false]) {
 			const { sketch, tool, ctx, event } = scene();
 			tool.onMouseDown(makeMouseEvent(5, 55));
 			ctx.isSnapModifierPressed = modifier;
 			ctx.isSnappingEnabled = modifier;
 			tool.onMouseDown(event(45.4, 85));
-			assert.equal(sketch.constraints.size, 0);
+			assert.deepEqual(
+				[...sketch.constraints.values()].map(c => c.type),
+				modifier ? [] : ['parallel']
+			);
 		}
 	});
 
