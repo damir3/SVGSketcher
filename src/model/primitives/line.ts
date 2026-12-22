@@ -234,6 +234,10 @@ export class SketchLine implements ISketchPrimitive {
 				onCommit: (val, ctx) => ctx.sketch.setLineAngle(this.id, val),
 			},
 		],
+		pointLinks: [
+			{ label: 'Start', getPointId: () => this.p1Id },
+			{ label: 'End', getPointId: () => this.p2Id },
+		],
 		getConstraints: ctx => ctx.sketch.getConstraintsForEntity('line', this.id),
 		constraintsLabel: 'this line',
 		entityIds: () => [this.id],

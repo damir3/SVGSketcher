@@ -14,10 +14,17 @@ export interface PrimitiveRowConfig {
 	getValue: (context: InspectorContext) => string;
 }
 
+/** Row with a chip that selects a related point. */
+export interface PrimitivePointLinkConfig {
+	label: string;
+	getPointId: () => string;
+}
+
 export interface PrimitivePanelOptions {
 	title: string | ((context: InspectorContext) => string);
 	iconName?: string | ((context: InspectorContext) => string);
 	fields?: PrimitiveFieldConfig[];
+	pointLinks?: PrimitivePointLinkConfig[];
 	rows?: PrimitiveRowConfig[];
 	getConstraints?: (context: InspectorContext) => any[];
 	constraintsLabel?: string | ((context: InspectorContext) => string);

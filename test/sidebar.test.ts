@@ -362,7 +362,74 @@ describe('Sidebar', () => {
 		sketch.selectEntity(origLine.id, 'line', false);
 		assert.ok(container.innerHTML.includes('Offset'));
 		assert.ok(container.innerHTML.includes('10.0 mm'));
-		assert.equal(container.querySelectorAll('.constraint-entity-chip').length, 0);
+		// Only the line's own endpoint links remain.
+		assert.deepEqual(
+			container.querySelectorAll('.constraint-entity-chip').map(el => el.getAttribute('data-entity-id')),
+			[p1.id, p2.id]
+		);
 		assert.ok(!container.innerHTML.includes('constraint-linked-entities'));
+	});
+
+	it('links circles, arcs and ellipses to their center point', () => {
+		const sketch = new SketchDocument();
+		const pt = (x: number, y: number) => sketch.addPoint({ x, y }).id;
+		const centers = [pt(0, 0), pt(100, 0), pt(200, 0), pt(300, 0)];
+		const entities = [
+			sketch.addCircle(centers[0], 10),
+			sketch.addArc(centers[1], pt(110, 0), pt(100, 10), 10),
+			sketch.addEllipse(centers[2], pt(220, 0), pt(200, 10)),
+			sketch.addEllipticalArc(centers[3], pt(320, 0), pt(300, 10), pt(320, 0), pt(300, 10)),
+		];
+		const container = createSidebarContainer();
+		new Sidebar(container, sketch);
+
+		entities.forEach((entity, i) => {
+			sketch.selectEntity(entity.id, entity.type, false);
+			const html = container.innerHTML;
+			assert.ok(html.indexOf('Center:') > html.lastIndexOf('data-dim-row'), `${entity.type} center follows its sizes`);
+			const chip = container
+				.querySelectorAll('.constraint-entity-chip')
+				.find(el => el.getAttribute('data-entity-id') === centers[i]);
+			assert.ok(chip, `${entity.type} should link its center`);
+			chip.click();
+			assert.deepEqual([...sketch.selection.pointIds], [centers[i]]);
+			assert.equal(sketch.isEntitySelected(entity.id, entity.type), false);
+			assert.ok(container.innerHTML.includes('insp-pt-x'));
+		});
+	});
+
+	it('links a line to its start and end points', () => {
+		const sketch = new SketchDocument();
+		const p1 = sketch.addPoint({ x: 0, y: 0 });
+		const p2 = sketch.addPoint({ x: 50, y: 0 });
+		const line = sketch.addLine(p1.id, p2.id);
+		const container = createSidebarContainer();
+		new Sidebar(container, sketch);
+
+		for (const [i, point] of [p1, p2].entries()) {
+			sketch.selectEntity(line.id, 'line', false);
+			const html = container.innerHTML;
+			assert.ok(html.lastIndexOf('data-dim-row') < html.indexOf('Start:'));
+			assert.ok(html.indexOf('Start:') < html.indexOf('End:'));
+			const chips = container.querySelectorAll('.constraint-entity-chip');
+			assert.deepEqual(
+				chips.map(el => el.getAttribute('data-entity-id')),
+				[p1.id, p2.id]
+			);
+			chips[i].click();
+			assert.deepEqual([...sketch.selection.pointIds], [point.id]);
+			assert.equal(sketch.selection.lineIds.size, 0);
+		}
+	});
+
+	it('names an origin center without a link', () => {
+		const sketch = new SketchDocument();
+		const circle = sketch.addCircle('origin', 10);
+		const container = createSidebarContainer();
+		new Sidebar(container, sketch);
+
+		sketch.selectEntity(circle.id, 'circle', false);
+		assert.ok(container.innerHTML.includes('<strong>Origin</strong>'));
+		assert.equal(container.querySelectorAll('.constraint-entity-chip').length, 0);
 	});
 });

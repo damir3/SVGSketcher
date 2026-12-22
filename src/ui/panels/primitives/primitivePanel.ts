@@ -5,7 +5,7 @@ import {
 	type InlineValueControlOptions,
 } from '../inspector/inlineValueControl';
 import type { InspectorContext } from '../inspector/types';
-import type { IPrimitivePanel, PrimitiveFieldConfig, PrimitivePanelOptions } from './types';
+import type { IPrimitivePanel, PrimitiveFieldConfig, PrimitivePanelOptions, PrimitivePointLinkConfig } from './types';
 
 export class PrimitivePanel implements IPrimitivePanel {
 	private options: PrimitivePanelOptions;
@@ -35,6 +35,25 @@ export class PrimitivePanel implements IPrimitivePanel {
 		};
 	}
 
+	private renderPointLink(link: PrimitivePointLinkConfig, context: InspectorContext): string {
+		const id = link.getPointId();
+		if (!context.sketch.points.get(id)) return '';
+		// The origin has no inspector to switch to. Sidebar binds the chip click.
+		const value =
+			id === 'origin'
+				? '<strong>Origin</strong>'
+				: `<button type="button" class="constraint-entity-chip" data-entity-id="${id}" data-entity-type="point" title="Switch to ${id}">
+						<span class="chip-icon">${context.getIcon?.('point') ?? ''}</span>
+						<span>${id}</span>
+					</button>`;
+		return `
+			<div class="inspector-param-row">
+				<span class="inspector-param-label">${link.label}:</span>
+				${value}
+			</div>
+		`;
+	}
+
 	render(context: InspectorContext): string {
 		const title = typeof this.options.title === 'function' ? this.options.title(context) : this.options.title;
 		const iconName =
@@ -53,8 +72,10 @@ export class PrimitivePanel implements IPrimitivePanel {
 		const entityIds =
 			typeof this.options.entityIds === 'function' ? this.options.entityIds(context) : (this.options.entityIds ?? []);
 
+		const pointLinksHtml = (this.options.pointLinks ?? []).map(link => this.renderPointLink(link, context)).join('');
+
 		const fieldsHtml =
-			fields.length > 0
+			fields.length > 0 || pointLinksHtml
 				? `
 			<div class="panel-params-list in-inspector">
 				${fields
@@ -64,6 +85,7 @@ export class PrimitivePanel implements IPrimitivePanel {
 							: `<div class="inspector-row"><span>${f.label}:</span> <strong>${formatInlineUnitValue(f.getValue(context), f.unit)}</strong></div>`
 					)
 					.join('')}
+				${pointLinksHtml}
 			</div>
 		`
 				: '';

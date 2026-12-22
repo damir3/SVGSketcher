@@ -238,6 +238,7 @@ export class SketchEllipse implements ISketchPrimitive {
 		title: () => this.id,
 		iconName: 'ellipse',
 		fields: createEllipseSidebarFields(this),
+		pointLinks: [{ label: 'Center', getPointId: () => this.centerId }],
 		getConstraints: ctx => ctx.sketch.getConstraintsForEntity('ellipse', this.id),
 		constraintsLabel: 'this ellipse',
 		entityIds: () => [this.id],

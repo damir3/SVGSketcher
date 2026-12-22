@@ -255,6 +255,7 @@ export class SketchArc implements ISketchPrimitive {
 				validate: val => !isNaN(val) && isFinite(val) && val > 0,
 			},
 		],
+		pointLinks: [{ label: 'Center', getPointId: () => this.centerId }],
 		getConstraints: ctx => ctx.sketch.getConstraintsForEntity('arc', this.id),
 		constraintsLabel: 'this arc',
 		entityIds: () => [this.id],

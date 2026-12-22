@@ -170,6 +170,7 @@ export class SketchCircle implements ISketchPrimitive {
 				validate: val => !isNaN(val) && isFinite(val) && val > 0,
 			},
 		],
+		pointLinks: [{ label: 'Center', getPointId: () => this.centerId }],
 		getConstraints: ctx => ctx.sketch.getConstraintsForEntity('circle', this.id),
 		constraintsLabel: 'this circle',
 		entityIds: () => [this.id],

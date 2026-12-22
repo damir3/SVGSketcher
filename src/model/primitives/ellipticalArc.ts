@@ -228,6 +228,7 @@ export class SketchEllipticalArc implements ISketchPrimitive {
 		title: () => this.id,
 		iconName: 'elliptical_arc',
 		fields: createEllipseSidebarFields(this),
+		pointLinks: [{ label: 'Center', getPointId: () => this.centerId }],
 		rows: [
 			{
 				label: 'Direction:',
