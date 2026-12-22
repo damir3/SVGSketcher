@@ -4,6 +4,7 @@ import { applySnapFeature, findSnapFeature } from './snapFeatures';
 import { isWithinCurveSpan, type GeoCurve } from '../math/intersection';
 import { getQueryKernel } from '../math/queries';
 import { getAxisAlignment } from '../model/axisAlignment';
+import { getJoinedPointIds } from '../model/constraintOperations';
 import type { SketchDocument } from '../model/sketch';
 import { isAutoConstraintEnabled } from '../settings/preferences';
 import type { SketchLine, SketchPoint } from '../model/types';
@@ -173,9 +174,17 @@ export function findSnapTarget(
 	const excludedSplineIds = new Set<string>();
 	const excludedLineIds = new Set<string>();
 	const excludedPointIds = new Set<string>();
+	const movingPointIds = new Set<string>();
 	if (excludePointId) {
-		for (const { line, midId } of sketch.getDragMidpointLines(excludePointId)) {
-			if (midId !== excludePointId) continue;
+		movingPointIds.add(excludePointId);
+		for (const id of getJoinedPointIds(sketch, excludePointId)) {
+			if (id !== 'origin' && !sketch.isPointFixed(id)) movingPointIds.add(id);
+		}
+	}
+	for (const movingId of movingPointIds) {
+		excludedPointIds.add(movingId);
+		for (const { line, midId } of sketch.getDragMidpointLines(movingId)) {
+			if (midId !== movingId) continue;
 			excludedLineIds.add(line.id);
 			excludedPointIds.add(line.p1Id);
 			excludedPointIds.add(line.p2Id);
@@ -183,8 +192,8 @@ export function findSnapTarget(
 		for (const spline of sketch.splines.values()) {
 			const handles = (spline.tangentLineIds ?? []).map(id => sketch.lines.get(id));
 			if (
-				!spline.pointIds.includes(excludePointId) &&
-				!handles.some(line => line?.p1Id === excludePointId || line?.p2Id === excludePointId)
+				!spline.pointIds.includes(movingId) &&
+				!handles.some(line => line?.p1Id === movingId || line?.p2Id === movingId)
 			) {
 				continue;
 			}
@@ -207,7 +216,7 @@ export function findSnapTarget(
 			: undefined;
 
 	for (const pt of sketch.points.values()) {
-		if (pt.id === excludePointId || excludedPointIds.has(pt.id)) continue;
+		if (excludedPointIds.has(pt.id)) continue;
 		// If point belongs to a spline handle or control polygon, only snap if spline is selected or constraint tool active
 		let isHiddenSplinePoint = false;
 		if (!isConstraintTool(activeTool)) {
@@ -288,7 +297,7 @@ export function findSnapTarget(
 	for (const prim of sketch.getCurvePrimitives()) {
 		if (prim.type === 'spline') {
 			if (excludedSplineIds.has(prim.id)) continue;
-		} else if (excludePointId && prim.getPointIds().includes(excludePointId)) {
+		} else if (movingPointIds.size && prim.getPointIds().some(id => movingPointIds.has(id))) {
 			continue;
 		}
 		if (prim.type === 'line') {
@@ -401,8 +410,9 @@ function addSnapConstraint(sketch: SketchDocument, pointId: string, snap: SnapRe
 			if (sketch.addOriginCoincidentConstraint(pointId)) {
 				showToast('Coincident with origin applied');
 			}
-		} else if (sketch.addCoincidentConstraint(pointId, snap.id)) {
-			showToast('Coincident constraint applied');
+		} else {
+			const added = sketch.addCoincidentConstraint(pointId, snap.id);
+			if (added) showToast(`${added.type === 'concentric' ? 'Concentric' : 'Coincident'} constraint applied`);
 		}
 	} else if (snap.type === 'line') {
 		if (snap.id === 'axis_x' || snap.id === 'axis_y') {

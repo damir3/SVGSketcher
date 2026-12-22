@@ -398,17 +398,76 @@ function areOffsetCircleCenters(sketch: SketchDocument, p1Id: string, p2Id: stri
 	return false;
 }
 
+/** The point and every point that Coincident, Concentric or a circle offset keeps at the same place. */
+export function getJoinedPointIds(sketch: SketchDocument, pointId: string): Set<string> {
+	const links: [string, string][] = [];
+	for (const c of sketch.constraints.values()) {
+		if (c.isReference || c.isSoft) continue;
+		if (c instanceof CoincidentConstraint) links.push([c.p1Id, c.p2Id]);
+		else if (c instanceof ConcentricConstraint) links.push([c.c1CenterId, c.c2CenterId]);
+		else if (c instanceof OffsetConstraint) {
+			for (const pair of c.pairs) if (pair.kind === 'circle') links.push([pair.origCenterId, pair.offCenterId]);
+		}
+	}
+	const joined = new Set([pointId]);
+	// A set also visits the entries that are added while it is iterated.
+	for (const id of joined) {
+		for (const [a, b] of links) {
+			if (a === id) joined.add(b);
+			else if (b === id) joined.add(a);
+		}
+	}
+	return joined;
+}
+
+function getRoundByCenter(sketch: SketchDocument, pointId: string): SketchCircle | SketchArc | undefined {
+	for (const curves of [sketch.circles, sketch.arcs, sketch.circles.references, sketch.arcs.references]) {
+		for (const curve of curves.values()) if (curve.centerId === pointId) return curve;
+	}
+	return undefined;
+}
+
+/** Whether drawn geometry other than the circles and arcs centered on the point uses it. */
+function isDrawnVertex(sketch: SketchDocument, pointId: string): boolean {
+	for (const curve of sketch.getCurvePrimitives()) {
+		if (curve.isConstruction || !curve.getPointIds(sketch).includes(pointId)) continue;
+		if (getRadial(sketch, curve.id)?.centerId !== pointId) return true;
+	}
+	return false;
+}
+
+/**
+ * The circles or arcs that joining two points makes concentric. Two centers that are also corners of other
+ * geometry are left out: their contours meet there, and fillets and offsets follow Coincident between them.
+ */
+export function getConcentricPair(
+	sketch: SketchDocument,
+	p1Id: string,
+	p2Id: string
+): [SketchCircle | SketchArc, SketchCircle | SketchArc] | null {
+	const round1 = getRoundByCenter(sketch, p1Id);
+	const round2 = getRoundByCenter(sketch, p2Id);
+	if (!round1 || !round2 || (isDrawnVertex(sketch, p1Id) && isDrawnVertex(sketch, p2Id))) return null;
+	return [round1, round2];
+}
+
+/** Joins two points. The centers of two circles or arcs get Concentric instead of Coincident. */
 export function addCoincidentConstraint(
 	sketch: SketchDocument,
 	p1Id: string,
 	p2Id: string
-): CoincidentConstraint | null {
+): CoincidentConstraint | ConcentricConstraint | null {
 	if (p1Id === p2Id || [p1Id, p2Id].some(id => !sketch.points.has(id) && !sketch.isFixedReference(id))) return null;
 	if (sketch.isFixedReference(p1Id) && sketch.isFixedReference(p2Id)) return null;
 	// Do not constrain endpoints of the same line segment (would collapse length to 0)
 	if (sketch.getLineBetween(p1Id, p2Id)) return null;
 	// Offset circle/arc pairs already share a center via OffsetConstraint.
 	if (areOffsetCircleCenters(sketch, p1Id, p2Id)) return null;
+	if (findConstraint(sketch, ConcentricConstraint, c => matchesEndpoints(c.c1CenterId, c.c2CenterId, p1Id, p2Id))) {
+		return null;
+	}
+	const concentric = getConcentricPair(sketch, p1Id, p2Id);
+	if (concentric) return addConcentricConstraint(sketch, concentric[0].id, concentric[1].id);
 	return addUniqueConstraint(
 		sketch,
 		CoincidentConstraint,
@@ -455,8 +514,12 @@ export function addOriginCoincidentConstraint(sketch: SketchDocument, pointId: s
  */
 function supersedes(stricter: IConstraint, c: IConstraint): boolean {
 	if (stricter.isReference || stricter.isSoft) return false;
-	if (stricter instanceof CoincidentConstraint) {
-		const { p1Id, p2Id } = stricter;
+	if (stricter instanceof CoincidentConstraint || stricter instanceof ConcentricConstraint) {
+		const [p1Id, p2Id] = stricter.entityIds;
+		// Older sketches can have Coincident between the centers of two circles.
+		if (stricter instanceof ConcentricConstraint && c instanceof CoincidentConstraint) {
+			return matchesEndpoints(c.p1Id, c.p2Id, p1Id, p2Id);
+		}
 		if (c instanceof HorizontalConstraint || c instanceof VerticalConstraint) {
 			return matchesEndpoints(c.p1Id, c.p2Id, p1Id, p2Id);
 		}
@@ -952,8 +1015,12 @@ export function addConcentricConstraint(
 	if (!circ1 || !circ2) return null;
 	if (areOffsetCircleCenters(sketch, circ1.centerId, circ2.centerId)) return null;
 
-	const c = new ConcentricConstraint(sketch.nextId('c_concen'), circ1.centerId, circ2.centerId);
-	return addConstraint(sketch, c) ? c : null;
+	return addUniqueConstraint(
+		sketch,
+		ConcentricConstraint,
+		c => matchesEndpoints(c.c1CenterId, c.c2CenterId, circ1.centerId, circ2.centerId),
+		() => new ConcentricConstraint(sketch.nextId('c_concen'), circ1.centerId, circ2.centerId)
+	);
 }
 
 export function addMidpointConstraint(

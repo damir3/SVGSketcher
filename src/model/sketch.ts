@@ -907,7 +907,7 @@ export class SketchDocument {
 		return toggleFixedConstraints(this, pointIds);
 	}
 
-	addCoincidentConstraint(p1Id: string, p2Id: string): CoincidentConstraint | null {
+	addCoincidentConstraint(p1Id: string, p2Id: string): CoincidentConstraint | ConcentricConstraint | null {
 		return addCoincidentConstraint(this, p1Id, p2Id);
 	}
 

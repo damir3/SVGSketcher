@@ -1,5 +1,6 @@
 import {
 	CoincidentConstraint,
+	ConcentricConstraint,
 	CollinearConstraint,
 	EqualLengthConstraint,
 	HorizontalConstraint,
@@ -57,6 +58,8 @@ export function getAxisAlignment(sketch: SketchDocument): AxisAlignment {
 			else if (c instanceof VerticalConstraint) join('x', c.p1Id, c.p2Id);
 			else if (c instanceof CoincidentConstraint) {
 				for (const axis of AXES) join(axis, c.p1Id, c.p2Id);
+			} else if (c instanceof ConcentricConstraint) {
+				for (const axis of AXES) join(axis, c.c1CenterId, c.c2CenterId);
 			} else if (c instanceof PointOnLineConstraint) {
 				for (const axis of AXES) {
 					if (shares(axis, c.lineP1Id, c.lineP2Id)) join(axis, c.lineP1Id, c.pointId);

@@ -1,6 +1,6 @@
 import { Vec2 } from '../../../math/vector';
 import type { SketchDocument } from '../../../model/sketch';
-import { hasStricterConstraint } from '../../../model/constraintOperations';
+import { getConcentricPair, hasStricterConstraint } from '../../../model/constraintOperations';
 import { deselectEntity, SELECTION_KEYS } from '../../../model/selection';
 import { PointOnLineConstraint } from '../../../solver/constraints';
 import { REFUSAL_TOAST_MS } from '../../../ui/toast';
@@ -669,9 +669,12 @@ export class ConstraintTool extends BaseTool {
 			}
 			case 'coincident': {
 				if (pIds.length >= 2) {
+					const concentric = pIds.length === 2 && getConcentricPair(sketch, pIds[0], pIds[1]);
 					applyResult(
 						sketch.addCoincidentConstraints(pIds),
-						pIds.includes('origin') ? 'Coincident with (0,0) applied' : 'Coincident constraint applied',
+						pIds.includes('origin')
+							? 'Coincident with (0,0) applied'
+							: `${concentric ? 'Concentric' : 'Coincident'} constraint applied`,
 						'Cannot make these points coincident'
 					);
 				} else if (pIds.length === 1 && lIds.length + cIds.length + eIds.length + sIds.length === 1) {

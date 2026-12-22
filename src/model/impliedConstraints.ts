@@ -10,6 +10,8 @@ const TRIALS = 3;
 /** Trial displacement relative to the size of the connected geometry. */
 const DISPLACEMENT = 0.04;
 const TOLERANCE = 1e-5;
+/** Largest error of a constraint that the solved sketch is taken to satisfy. */
+const HOLDS_TOLERANCE = 1e-3;
 
 const solver = new NumericalSolver({ maxIterations: 100, tolerance: 1e-12 });
 
@@ -37,7 +39,7 @@ function freeParams(sketch: SketchDocument): Map<string, string[]> {
 export function isImpliedConstraint(sketch: SketchDocument, constraint: IConstraint): boolean {
 	const values = sketch.paramManager.getCurrentValues();
 	// Something the others ensure holds already.
-	if (!(maxResidual(constraint, values) < 1e-3)) return false;
+	if (!(maxResidual(constraint, values) < HOLDS_TOLERANCE)) return false;
 
 	const free = freeParams(sketch);
 	const others = new Set(
@@ -80,8 +82,9 @@ export function isImpliedConstraint(sketch: SketchDocument, constraint: IConstra
 		return coordinates.length ? Math.max(...coordinates) - Math.min(...coordinates) : 0;
 	};
 	const radii = params.filter(id => id.endsWith('.r')).map(id => values.get(id)!);
-	const scale = Math.max(size('.x'), size('.y'), ...radii);
-	if (!(scale > 0)) return false;
+	// Points that all coincide, such as the centers of concentric circles, have no size of their own.
+	const extent = Math.max(size('.x'), size('.y'), ...radii);
+	const scale = extent > HOLDS_TOLERANCE ? extent : 1;
 
 	// A fixed sequence keeps the result the same for the same sketch.
 	let seed = 1;
