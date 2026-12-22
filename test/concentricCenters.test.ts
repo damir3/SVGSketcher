@@ -191,4 +191,84 @@ describe('Centers of circles and arcs', () => {
 		assert.deepEqual(s.types(), ['concentric', 'point_on_line']);
 		assert.ok(Math.abs(s.sketch.points.get(circles[1].centerId)!.y) < 1e-6);
 	});
+
+	describe('a stricter constraint on either concentric center', () => {
+		type S = ReturnType<typeof scene>;
+		// Each builds the weaker constraint on center a and the stricter one on center b.
+		const cases: Record<string, (s: S, a: string, b: string) => [() => any, () => any]> = {
+			'point on line by the end of the line': ({ sketch, point }, a, b) => {
+				const end = point(71, 2);
+				const line = sketch.addLine(end, point(75, 92)).id;
+				return [() => sketch.addPointOnLineConstraint(a, line), () => sketch.addCoincidentConstraint(b, end)];
+			},
+			'point on line by midpoint': ({ sketch, point }, a, b) => {
+				const line = sketch.addLine(point(71, 2), point(75, 92)).id;
+				return [() => sketch.addPointOnLineConstraint(a, line), () => sketch.addMidpointConstraint(b, line)];
+			},
+			'point on line by collinear points': ({ sketch, point }, a, b) => {
+				const [p, q] = [point(71, 2), point(75, 92)];
+				const line = sketch.addLine(p, q).id;
+				return [
+					() => sketch.addPointOnLineConstraint(a, line),
+					() => sketch.addThreePointCollinearConstraint(p, b, q),
+				];
+			},
+			'point on axis by the origin': ({ sketch }, a, b) => [
+				() => sketch.addPointOnAxisConstraint(a, 'x'),
+				() => sketch.addOriginCoincidentConstraint(b),
+			],
+			'horizontal by coincident': ({ sketch, point }, a, b) => {
+				const p = point(71, 2);
+				return [() => sketch.addHorizontalConstraint(a, p), () => sketch.addCoincidentConstraint(p, b)];
+			},
+			'vertical by concentric': (s, a, b) => {
+				const other = s.circle(71, 12, 5).centerId;
+				return [() => s.sketch.addVerticalConstraint(other, a), () => s.sketch.addCoincidentConstraint(b, other)];
+			},
+		};
+		for (const [name, build] of Object.entries(cases)) {
+			for (const kind of ['circle', 'arc'] as const) {
+				it(`replaces and refuses ${name} (${kind})`, () => {
+					for (const swap of [false, true]) {
+						const make = () => {
+							const s = scene();
+							const curves = [s.circle(41, 32, 20), s[kind](41, 32, 8)];
+							const concentric = s.sketch.addConcentricConstraint(curves[0].id, curves[1].id)!;
+							if (swap) curves.reverse();
+							return { s, concentric, adds: build(s, curves[0].centerId, curves[1].centerId) };
+						};
+						const ids = (s: S) => [...s.sketch.constraints.values()].filter(c => c.type !== 'arc_endpoints').map(c => c.id);
+						const first = make();
+						assert.ok(first.adds[0]());
+						const stricter = first.adds[1]();
+						assert.ok(stricter);
+						assert.deepEqual(ids(first.s), [first.concentric.id, stricter.id]);
+						const second = make();
+						const kept = second.adds[1]();
+						assert.ok(kept);
+						assert.equal(second.adds[0](), null);
+						assert.deepEqual(ids(second.s), [second.concentric.id, kept.id]);
+					}
+				});
+			}
+		}
+	});
+
+	it('dragging the shared center along a line to its end or middle leaves one constraint', () => {
+		for (const dragged of [0, 1]) {
+			for (const [type, target] of [
+				['coincident', [71.4, 2.3]],
+				['midpoint', [71.3, 47.2]],
+			] as const) {
+				const s = scene();
+				s.sketch.addLine(s.point(71, 2), s.point(71, 92));
+				const circles = [s.circle(41, 32, 20), s.circle(41, 32, 8)];
+				s.sketch.addConcentricConstraint(circles[0].id, circles[1].id);
+				s.drag(circles[0].centerId, [55, 36], [71.4, 25]);
+				assert.deepEqual(s.types(), ['concentric', 'point_on_line']);
+				s.drag(circles[dragged].centerId, [71, 15], [...target]);
+				assert.deepEqual(s.types(), ['concentric', type].sort());
+			}
+		}
+	});
 });

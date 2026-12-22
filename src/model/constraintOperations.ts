@@ -398,17 +398,20 @@ function areOffsetCircleCenters(sketch: SketchDocument, p1Id: string, p2Id: stri
 	return false;
 }
 
-/** The point and every point that Coincident, Concentric or a circle offset keeps at the same place. */
-export function getJoinedPointIds(sketch: SketchDocument, pointId: string): Set<string> {
+/** Pairs of centers that Concentric or a circle offset keeps at the same place. */
+function getCenterLinks(sketch: SketchDocument): [string, string][] {
 	const links: [string, string][] = [];
 	for (const c of sketch.constraints.values()) {
-		if (c.isReference || c.isSoft) continue;
-		if (c instanceof CoincidentConstraint) links.push([c.p1Id, c.p2Id]);
-		else if (c instanceof ConcentricConstraint) links.push([c.c1CenterId, c.c2CenterId]);
+		if (c.isReference || c.isSoft || sketch.hasMissingFixedReference(c)) continue;
+		if (c instanceof ConcentricConstraint) links.push([c.c1CenterId, c.c2CenterId]);
 		else if (c instanceof OffsetConstraint) {
 			for (const pair of c.pairs) if (pair.kind === 'circle') links.push([pair.origCenterId, pair.offCenterId]);
 		}
 	}
+	return links;
+}
+
+function followLinks(links: readonly [string, string][], pointId: string): Set<string> {
 	const joined = new Set([pointId]);
 	// A set also visits the entries that are added while it is iterated.
 	for (const id of joined) {
@@ -418,6 +421,15 @@ export function getJoinedPointIds(sketch: SketchDocument, pointId: string): Set<
 		}
 	}
 	return joined;
+}
+
+/** The point and every point that Coincident, Concentric or a circle offset keeps at the same place. */
+export function getJoinedPointIds(sketch: SketchDocument, pointId: string): Set<string> {
+	const links = getCenterLinks(sketch);
+	for (const c of sketch.constraints.values()) {
+		if (c instanceof CoincidentConstraint && !c.isReference && !c.isSoft) links.push([c.p1Id, c.p2Id]);
+	}
+	return followLinks(links, pointId);
 }
 
 function getRoundByCenter(sketch: SketchDocument, pointId: string): SketchCircle | SketchArc | undefined {
@@ -508,37 +520,52 @@ export function addOriginCoincidentConstraint(sketch: SketchDocument, pointId: s
 	);
 }
 
+type PointKey = (id: string) => string;
+
+/** Gives concentric centers one common key: on the canvas they are a single point. */
+function centerKeys(sketch: SketchDocument): PointKey {
+	const keys = new Map<string, string>();
+	const links = getCenterLinks(sketch);
+	for (const [id] of links) {
+		if (keys.has(id)) continue;
+		for (const joined of followLinks(links, id)) keys.set(joined, id);
+	}
+	return id => keys.get(id) ?? id;
+}
+
 /**
- * Constraints that follow from the given stricter one alone. Those that follow only from several
- * constraints together are left out: removing one of these later would lose a relation the user set.
+ * Constraints that follow from the given stricter one alone, for any of the centers that are concentric.
+ * Those that follow only from several other constraints together are left out: removing one of these later
+ * would lose a relation the user set.
  */
-function supersedes(stricter: IConstraint, c: IConstraint): boolean {
+function supersedes(stricter: IConstraint, c: IConstraint, key: PointKey): boolean {
 	if (stricter.isReference || stricter.isSoft) return false;
+	const samePair = (a1: string, a2: string, b1: string, b2: string) =>
+		matchesEndpoints(key(a1), key(a2), key(b1), key(b2));
 	if (stricter instanceof CoincidentConstraint || stricter instanceof ConcentricConstraint) {
 		const [p1Id, p2Id] = stricter.entityIds;
 		// Older sketches can have Coincident between the centers of two circles.
 		if (stricter instanceof ConcentricConstraint && c instanceof CoincidentConstraint) {
-			return matchesEndpoints(c.p1Id, c.p2Id, p1Id, p2Id);
+			return samePair(c.p1Id, c.p2Id, p1Id, p2Id);
 		}
 		if (c instanceof HorizontalConstraint || c instanceof VerticalConstraint) {
-			return matchesEndpoints(c.p1Id, c.p2Id, p1Id, p2Id);
+			return samePair(c.p1Id, c.p2Id, p1Id, p2Id);
 		}
 		// The axes start at the origin, so this also covers a point on an axis held at the origin.
 		return (
-			c instanceof PointOnLineConstraint &&
-			[c.lineP1Id, c.lineP2Id].some(end => matchesEndpoints(c.pointId, end, p1Id, p2Id))
+			c instanceof PointOnLineConstraint && [c.lineP1Id, c.lineP2Id].some(end => samePair(c.pointId, end, p1Id, p2Id))
 		);
 	}
 	if (stricter instanceof MidpointConstraint) {
 		return (
 			c instanceof PointOnLineConstraint &&
-			c.pointId === stricter.midId &&
-			matchesEndpoints(c.lineP1Id, c.lineP2Id, stricter.p1Id, stricter.p2Id)
+			key(c.pointId) === key(stricter.midId) &&
+			samePair(c.lineP1Id, c.lineP2Id, stricter.p1Id, stricter.p2Id)
 		);
 	}
 	if (stricter instanceof CollinearConstraint) {
-		const onLine = new Set([stricter.l1P1, stricter.l1P2, stricter.l2P1, stricter.l2P2]);
-		const all = (...ids: string[]) => ids.every(id => onLine.has(id));
+		const onLine = new Set([stricter.l1P1, stricter.l1P2, stricter.l2P1, stricter.l2P2].map(key));
+		const all = (...ids: string[]) => ids.every(id => onLine.has(key(id)));
 		if (c instanceof PointOnLineConstraint) return all(c.pointId, c.lineP1Id, c.lineP2Id);
 		if (c instanceof ParallelConstraint) return all(c.l1P1, c.l1P2, c.l2P1, c.l2P2);
 		if (c instanceof HorizontalConstraint) return all('origin', 'axis_x', c.p1Id, c.p2Id);
@@ -548,12 +575,16 @@ function supersedes(stricter: IConstraint, c: IConstraint): boolean {
 }
 
 export function findSupersededConstraints(sketch: SketchDocument, stricter: IConstraint): IConstraint[] {
-	return [...sketch.constraints.values()].filter(c => supersedes(stricter, c));
+	const key = centerKeys(sketch);
+	return [...sketch.constraints.values()].filter(c => supersedes(stricter, c, key));
 }
 
 /** Whether one existing constraint already ensures everything the given one would. */
 export function hasStricterConstraint(sketch: SketchDocument, constraint: IConstraint): boolean {
-	return [...sketch.constraints.values()].some(c => supersedes(c, constraint) && !sketch.hasMissingFixedReference(c));
+	const key = centerKeys(sketch);
+	return [...sketch.constraints.values()].some(
+		c => supersedes(c, constraint, key) && !sketch.hasMissingFixedReference(c)
+	);
 }
 
 export function addHorizontalConstraint(
