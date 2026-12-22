@@ -3,6 +3,7 @@ import type { TracePostprocessKernel } from '../../kernel/tracePostprocessTypes'
 import { prepareTracePlacement, inferTraceConstraints, movedTracePoints } from './postprocess';
 import type { Vec2, XY } from '../../math/vector';
 import type { SketchImage } from '../image';
+import { dropImpliedConstraints } from '../impliedConstraints';
 import type { SelectableEntityType } from '../selection';
 import type { SketchDocument } from '../sketch';
 import type { IConstraint } from '../../solver/types';
@@ -149,11 +150,15 @@ export function buildTraceGeometry(
 			kernel
 		);
 
+		// Equal and parallel sides often follow from the horizontal, vertical and tangent ones.
+		const relations = inferred.filter(item => item.group === 'relation').map(item => item.constraint.id);
+		const implied = dropImpliedConstraints(sketch, relations);
+
 		if (settings.afterConvert === 'delete') sketch.removeImage(image.id);
 		else if (settings.afterConvert === 'dim') sketch.updateImage(image.id, { opacity: Math.min(image.opacity, 0.3) });
 
 		sketch.commitTransaction();
-		return { entities, constraints: { added: inferred.length - dropped, dropped } };
+		return { entities, constraints: { added: inferred.length - dropped - implied, dropped } };
 	} catch (error) {
 		sketch.rollbackTransaction();
 		throw error;

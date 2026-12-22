@@ -318,7 +318,7 @@ export class MirrorTool extends BaseTool {
 				const nStartId = getOrReflectPoint(arc.startPointId);
 				const nEndId = getOrReflectPoint(arc.endPointId);
 				const newArc = this.ctx.sketch.addArc(nCenterId, nStartId, nEndId, arc.radius, !arc.clockwise, arc.lineType);
-				this.ctx.sketch.addEqualRadiusConstraint(arc.id, newArc.id);
+				this.ctx.sketch.inferConstraints(() => this.ctx.sketch.addEqualRadiusConstraint(arc.id, newArc.id));
 				newCreatedItems.push({ id: newArc.id, type: 'arc' });
 				continue;
 			}

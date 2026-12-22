@@ -486,6 +486,74 @@ describe('Line direction and length snaps', () => {
 		}
 	});
 
+	it('adds no horizontal or vertical constraint when the ends are already held in line', () => {
+		for (const mode of ['two_point', 'midpoint'] as const) {
+			for (const [x, y] of [
+				[1, 0],
+				[0, 1],
+			]) {
+				for (const from of [0, 30]) {
+					const { sketch, tool, event } = scene();
+					tool.setMode(mode);
+					tool.onMouseDown(event(from * x, from * y));
+					tool.onMouseDown(event(80 * x, 80 * y));
+					assert.deepEqual(
+						[...sketch.constraints.values()].map(c => c.type),
+						[
+							from ? 'point_on_line' : 'coincident',
+							'point_on_line',
+							...(mode === 'midpoint' ? ['midpoint'] : []),
+						]
+					);
+					const line = [...sketch.lines.values()].at(-1)!;
+					const [a, b] = [line.p1Id, line.p2Id].map(id => sketch.points.get(id)!);
+					sketch.dragPoint(b.id, b.x + 5, b.y + 7);
+					assert.ok(Math.abs((x ? a.y : a.x) - (x ? b.y : b.x)) < 1e-4);
+				}
+			}
+		}
+
+		const { sketch, tool, event, pt } = scene();
+		const guide = sketch.addLine(pt(110, 20).id, sketch.addPoint({ x: 190, y: 20 }).id);
+		sketch.addHorizontalConstraint(guide.p1Id, guide.p2Id);
+		tool.onMouseDown(event(126, 20));
+		tool.onMouseDown(event(158, 20));
+		assert.deepEqual(
+			[...sketch.constraints.values()].map(c => c.type),
+			['horizontal', 'point_on_line', 'point_on_line']
+		);
+	});
+
+	it('keeps horizontal when the ends lie on a line that is only drawn horizontally', () => {
+		const { sketch, tool, event } = scene();
+		sketch.addLine(sketch.addPoint({ x: 110, y: 20 }).id, sketch.addPoint({ x: 190, y: 20 }).id);
+		tool.onMouseDown(event(126, 20));
+		tool.onMouseDown(event(158, 20));
+		assert.deepEqual(
+			[...sketch.constraints.values()].map(c => c.type),
+			['point_on_line', 'point_on_line', 'horizontal']
+		);
+	});
+
+	it('drops the inferred Equal once a rectangle drawn line by line is closed', () => {
+		const { sketch, tool, event } = scene();
+		const corners = [
+			[130, 30],
+			[190, 30],
+			[190, 55],
+			[130, 55],
+		];
+		for (const [x, y] of corners) tool.onMouseDown(event(x, y));
+		assert.equal([...sketch.constraints.values()].filter(c => c instanceof EqualLengthConstraint).length, 1);
+		tool.onMouseDown(event(130, 30));
+		assert.deepEqual(
+			[...sketch.constraints.values()].map(c => c.type),
+			['horizontal', 'vertical', 'horizontal', 'vertical']
+		);
+		sketch.undo();
+		assert.equal([...sketch.constraints.values()].filter(c => c instanceof EqualLengthConstraint).length, 1);
+	});
+
 	it('does not pull either endpoint into axis alignment when snapping to a vertex', () => {
 		const { sketch, tool, event } = scene();
 		const point = sketch.addPoint({ x: 45, y: 55.2 });
@@ -1059,7 +1127,7 @@ describe('Primitive Tools Creation', () => {
 		assert.equal(rectTool.step, 0);
 	});
 
-	it('RectangleTool creates Center Rectangle with center point, diagonals, and midpoint constraint', () => {
+	it('RectangleTool creates Center Rectangle with center point, diagonals, and 4 constraints', () => {
 		const sketch = new SketchDocument();
 		const { ctx } = createMockContext(sketch);
 		const rectTool = new RectangleTool('center');
@@ -1078,8 +1146,59 @@ describe('Primitive Tools Creation', () => {
 		// 4 perimeter lines + 2 diagonal construction lines = 6 lines
 		assert.equal(sketch.lines.size, 6);
 
-		const midpointConstraints = [...sketch.constraints.values()].filter(c => c instanceof MidpointConstraint);
-		assert.equal(midpointConstraints.length, 1);
+		const [center, p0, p1, p2, p3] = [...sketch.points.values()];
+		const constraints = [...sketch.constraints.values()];
+		assert.deepEqual(constraints.map(c => c.type).sort(), ['horizontal', 'midpoint', 'midpoint', 'perpendicular']);
+
+		// Y points up, so p2-p3 is the top side and p3-p0 the left one
+		const pointsOf = (type: string) => constraints.filter(c => c.type === type).map(c => new Set(c.entityIds));
+		assert.deepEqual(pointsOf('horizontal'), [new Set([p2.id, p3.id])]);
+		const perpendicular = constraints.find(c => c instanceof PerpendicularConstraint)!;
+		assert.deepEqual(
+			new Set([perpendicular.l1P1, perpendicular.l1P2, perpendicular.l2P1, perpendicular.l2P2]),
+			new Set([p2.id, p3.id, p0.id])
+		);
+		assert.deepEqual(pointsOf('midpoint'), [
+			new Set([center.id, p0.id, p2.id]),
+			new Set([center.id, p1.id, p3.id]),
+		]);
+	});
+
+	it('Center Rectangle stays an axis-aligned rectangle when a corner is dragged or a side is dimensioned', () => {
+		const sketch = new SketchDocument();
+		const { ctx } = createMockContext(sketch);
+		const rectTool = new RectangleTool('center');
+		rectTool.activate(ctx);
+		rectTool.onMouseDown(makeMouseEvent(50, 50));
+		rectTool.onMouseMove(makeMouseEvent(100, 80));
+		rectTool.onMouseDown(makeMouseEvent(100, 80));
+
+		const [center, p0, p1, p2, p3] = [...sketch.points.values()];
+		const assertRectangle = () => {
+			const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-4, `${a} != ${b}`);
+			near(p0.y, p1.y);
+			near(p2.y, p3.y);
+			near(p0.x, p3.x);
+			near(p1.x, p2.x);
+			near(center.x, (p0.x + p2.x) / 2);
+			near(center.y, (p0.y + p2.y) / 2);
+			assert.ok(p1.x - p0.x > 1 && p3.y - p0.y > 1);
+		};
+
+		// Only the center position, width and height remain free
+		assert.equal(sketch.solve().degreesOfFreedom, 4);
+
+		for (const corner of [p0, p1, p2, p3]) {
+			assert.ok(sketch.dragPoint(corner.id, corner.x + 7, corner.y + 4).finalError < 1e-4);
+			assertRectangle();
+		}
+
+		sketch.addDistanceConstraint(p0.id, p1.id, 60);
+		sketch.addDistanceConstraint(p1.id, p2.id, 40);
+		assert.equal(sketch.solve().degreesOfFreedom, 2);
+		assertRectangle();
+		assert.ok(Math.abs(p1.x - p0.x - 60) < 1e-4);
+		assert.ok(Math.abs(p2.y - p1.y - 40) < 1e-4);
 	});
 
 	it('RectangleTool creates 3-Point Rectangle with parallel and perpendicular constraints', () => {
@@ -1106,11 +1225,45 @@ describe('Primitive Tools Creation', () => {
 
 		const parallelConstraints = [...sketch.constraints.values()].filter(c => c instanceof ParallelConstraint);
 		const perpConstraints = [...sketch.constraints.values()].filter(c => c instanceof PerpendicularConstraint);
-		const equalConstraints = [...sketch.constraints.values()].filter(c => c instanceof EqualLengthConstraint);
 
 		assert.equal(parallelConstraints.length, 2);
 		assert.equal(perpConstraints.length, 1);
-		assert.equal(equalConstraints.length, 1);
+		assert.equal(sketch.constraints.size, 3);
+		// Position, rotation, width and height remain free
+		assert.equal(sketch.solve().degreesOfFreedom, 5);
+
+		const [p0, p1, p2, p3] = [...sketch.points.values()];
+		assert.ok(sketch.dragPoint(p2.id, p2.x + 6, p2.y + 9).finalError < 1e-4);
+		const base = p1.clone().sub(p0);
+		const opposite = p2.clone().sub(p3);
+		assert.ok(base.length() > 1);
+		assert.ok(base.distanceTo(opposite) < 1e-3);
+		assert.ok(Math.abs(base.dot(p2.clone().sub(p1))) / base.length() < 1e-3);
+	});
+
+	it('3-Point Rectangle puts the perpendicular constraint at the top-left corner for any drawing order', () => {
+		const corners = [new Vec2(0, 0), new Vec2(100, 0), new Vec2(100, 60), new Vec2(0, 60)];
+		for (const angle of [0, 0.3, -0.3]) {
+			const rotated = corners.map(p => p.clone().rotateAround(new Vec2(), angle));
+			for (let start = 0; start < 4; start++) {
+				for (const step of [1, 3]) {
+					const sketch = new SketchDocument();
+					const { ctx } = createMockContext(sketch);
+					const rectTool = new RectangleTool('three_point');
+					rectTool.activate(ctx);
+					for (let i = 0; i < 3; i++) {
+						const p = rotated[(start + i * step) % 4];
+						rectTool.onMouseMove(makeMouseEvent(p.x, p.y));
+						rectTool.onMouseDown(makeMouseEvent(p.x, p.y));
+					}
+
+					const c = [...sketch.constraints.values()].find(c => c instanceof PerpendicularConstraint)!;
+					const sharedId = [c.l1P1, c.l1P2].find(id => id === c.l2P1 || id === c.l2P2)!;
+					// corners[3] is the top-left one: Y points up
+					assert.ok(sketch.points.get(sharedId)!.distanceTo(rotated[3]) < 1e-6, `${angle} ${start} ${step}`);
+				}
+			}
+		}
 	});
 
 	it('RectangleTool creates Rounded Rectangle with lines, corner arcs and tangent constraints', () => {
@@ -2254,7 +2407,15 @@ describe('Primitive Tools Creation', () => {
 		const distConstraints = [...sketch.constraints.values()].filter(c => c instanceof DistanceConstraint);
 		const radConstraints = [...sketch.constraints.values()].filter(c => c instanceof RadiusConstraint);
 		assert.equal(circleTangents.length, 4);
-		assert.equal(equalRadii.length, 1);
+		// The tangents already make the caps equal, so changing one radius changes both
+		assert.equal(equalRadii.length, 0);
+		radConstraints[0].targetRadius = 12;
+		assert.ok(sketch.solve().finalError < 1e-6);
+		const [centerArc, outerArc, innerArc, cap1, cap2] = [...sketch.arcs.values()];
+		assert.ok(Math.abs(cap1.radius - 12) < 1e-4 && Math.abs(cap2.radius - 12) < 1e-4);
+		assert.ok(Math.abs(outerArc.radius - centerArc.radius - 12) < 1e-4);
+		assert.ok(Math.abs(centerArc.radius - innerArc.radius - 12) < 1e-4);
+		radConstraints[0].targetRadius = 8;
 		assert.equal(distConstraints.length, 1);
 		assert.ok(Math.abs(distConstraints[0].targetDistance - chordLen) < 1e-3);
 		assert.equal(radConstraints.length, 1);
@@ -2306,6 +2467,7 @@ describe('Primitive Tools Creation', () => {
 		// NO radial construction lines!
 		assert.equal(sketch.lines.size, 0);
 		assert.equal(sketch.arcs.size, 5);
+		assert.ok(![...sketch.constraints.values()].some(c => c instanceof EqualRadiusConstraint));
 
 		const angleConstraints = [...sketch.constraints.values()].filter(c => c instanceof AngleConstraint);
 		const radConstraints = [...sketch.constraints.values()].filter(c => c instanceof RadiusConstraint);

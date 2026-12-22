@@ -56,6 +56,7 @@ export function addUniqueConstraint<T extends IConstraint>(
 	const existing = findConstraint(sketch, Ctor, predicate);
 	if (existing) return onExisting === 'return' ? existing : null;
 	const c = create();
+	if (hasStricterConstraint(sketch, c)) return null;
 	return addConstraint(sketch, c) ? c : null;
 }
 
@@ -145,7 +146,9 @@ function hasConstraintEntity(sketch: SketchDocument, id: string): boolean {
 }
 
 export function addConstraint(sketch: SketchDocument, constraint: IConstraint): boolean {
-	return sketch.solverCoordinator.addConstraint(constraint);
+	const added = sketch.solverCoordinator.addConstraint(constraint);
+	if (added) sketch.noteInferredConstraint(constraint);
+	return added;
 }
 
 export function getConstraintCreatedGeometryIds(sketch: SketchDocument, constraintId: string): string[] {
@@ -444,6 +447,50 @@ export function addOriginCoincidentConstraint(sketch: SketchDocument, pointId: s
 		c => matchesEndpoints(c.p1Id, c.p2Id, 'origin', pointId),
 		() => new CoincidentConstraint(sketch.nextId('c_coinc'), 'origin', pointId)
 	);
+}
+
+/**
+ * Constraints that follow from the given stricter one alone. Those that follow only from several
+ * constraints together are left out: removing one of these later would lose a relation the user set.
+ */
+function supersedes(stricter: IConstraint, c: IConstraint): boolean {
+	if (stricter.isReference || stricter.isSoft) return false;
+	if (stricter instanceof CoincidentConstraint) {
+		const { p1Id, p2Id } = stricter;
+		if (c instanceof HorizontalConstraint || c instanceof VerticalConstraint) {
+			return matchesEndpoints(c.p1Id, c.p2Id, p1Id, p2Id);
+		}
+		// The axes start at the origin, so this also covers a point on an axis held at the origin.
+		return (
+			c instanceof PointOnLineConstraint &&
+			[c.lineP1Id, c.lineP2Id].some(end => matchesEndpoints(c.pointId, end, p1Id, p2Id))
+		);
+	}
+	if (stricter instanceof MidpointConstraint) {
+		return (
+			c instanceof PointOnLineConstraint &&
+			c.pointId === stricter.midId &&
+			matchesEndpoints(c.lineP1Id, c.lineP2Id, stricter.p1Id, stricter.p2Id)
+		);
+	}
+	if (stricter instanceof CollinearConstraint) {
+		const onLine = new Set([stricter.l1P1, stricter.l1P2, stricter.l2P1, stricter.l2P2]);
+		const all = (...ids: string[]) => ids.every(id => onLine.has(id));
+		if (c instanceof PointOnLineConstraint) return all(c.pointId, c.lineP1Id, c.lineP2Id);
+		if (c instanceof ParallelConstraint) return all(c.l1P1, c.l1P2, c.l2P1, c.l2P2);
+		if (c instanceof HorizontalConstraint) return all('origin', 'axis_x', c.p1Id, c.p2Id);
+		if (c instanceof VerticalConstraint) return all('origin', 'axis_y', c.p1Id, c.p2Id);
+	}
+	return false;
+}
+
+export function findSupersededConstraints(sketch: SketchDocument, stricter: IConstraint): IConstraint[] {
+	return [...sketch.constraints.values()].filter(c => supersedes(stricter, c));
+}
+
+/** Whether one existing constraint already ensures everything the given one would. */
+export function hasStricterConstraint(sketch: SketchDocument, constraint: IConstraint): boolean {
+	return [...sketch.constraints.values()].some(c => supersedes(c, constraint) && !sketch.hasMissingFixedReference(c));
 }
 
 export function addHorizontalConstraint(

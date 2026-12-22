@@ -11,6 +11,7 @@ import type { SnapReferences } from './canvas/snapping';
 import type { ProjectionHost } from './canvas/tools/types';
 import { Toolbar, showToast } from './ui/toolbar';
 import { Sidebar } from './ui/sidebar';
+import { REFUSAL_TOAST_MS } from './ui/toast';
 import { DimensionModal } from './ui/modal';
 import { DeleteConstraintDialog, type ConfirmConstraintDelete } from './ui/delete-constraint-dialog';
 import { ParametersPopup } from './ui/parameters-popup';
@@ -235,7 +236,7 @@ function initApp(options: SketcherOptions): void {
 	// Initialization of Architecture
 	const sketch = new SketchDocument();
 	sketch.solverCoordinator.onConstraintRejected(() => {
-		queueMicrotask(() => showToast('Failed to solve'));
+		queueMicrotask(() => showToast('Failed to solve', REFUSAL_TOAST_MS));
 	});
 	sketch.solverCoordinator.onReferenceCreated(() => {
 		queueMicrotask(() => showToast('Reference dimension created'));

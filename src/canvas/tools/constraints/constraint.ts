@@ -1,12 +1,17 @@
 import { Vec2 } from '../../../math/vector';
 import type { SketchDocument } from '../../../model/sketch';
+import { hasStricterConstraint } from '../../../model/constraintOperations';
 import { deselectEntity, SELECTION_KEYS } from '../../../model/selection';
+import { PointOnLineConstraint } from '../../../solver/constraints';
+import { REFUSAL_TOAST_MS } from '../../../ui/toast';
 import type { Viewport } from '../../viewport';
 import { findAxisNear } from '../../hitTesting';
 import { BaseTool } from '../base';
 import type { ConstraintToolType, ToolContext, ToolMouseEvent, ToolType } from '../types';
 import type { HoverTarget, FindHoverTargetOptions } from '../hoverTarget';
 import { withDimensionCreation } from './dimensionCreation';
+
+const STRICTER_EXISTS = 'A stricter constraint already ensures this';
 
 const COMPATIBLE_ENTITY_TYPES: Record<string, ReadonlySet<string>> = {
 	fixed: new Set(['point']),
@@ -548,8 +553,8 @@ export class ConstraintTool extends BaseTool {
 				ConstraintTool.applyConstraintToSelectionUnchecked(type, {
 					...opts,
 					onEditDimension,
-					showToast: message => {
-						if (!rejected) opts.showToast(message);
+					showToast: (message, durationMs) => {
+						if (!rejected) opts.showToast(message, durationMs);
 					},
 				});
 			const applied =
@@ -557,7 +562,7 @@ export class ConstraintTool extends BaseTool {
 					? withDimensionCreation(opts.sketch, opts.onEditDimension, apply)
 					: apply(opts.onEditDimension);
 			if (rejected) {
-				opts.showToast('Failed to solve');
+				opts.showToast('Failed to solve', REFUSAL_TOAST_MS);
 				opts.requestRender?.();
 				return false;
 			}
@@ -573,7 +578,7 @@ export class ConstraintTool extends BaseTool {
 			sketch: SketchDocument;
 			viewport?: Viewport;
 			svg?: SVGSVGElement;
-			showToast: (msg: string) => void;
+			showToast: (msg: string, durationMs?: number) => void;
 			requestRender?: () => void;
 			setTool?: (tool: ToolType) => void;
 			onEditDimension?: ToolContext['onEditDimension'];
@@ -612,7 +617,7 @@ export class ConstraintTool extends BaseTool {
 				applied = true;
 				toastMsg = okMsg;
 			} else if (failMsg) {
-				opts.showToast(failMsg);
+				opts.showToast(failMsg, REFUSAL_TOAST_MS);
 			}
 		};
 		const applyDistancePair = (p1Id: string, p2Id: string) =>
@@ -637,12 +642,19 @@ export class ConstraintTool extends BaseTool {
 		const applyPointOnLineOrAxis = (pointId: string, lineId: string) => {
 			if (lineId === 'axis_x' || lineId === 'axis_y') {
 				const axis = lineId === 'axis_x' ? 'x' : 'y';
-				applyResult(sketch.addPointOnAxisConstraint(pointId, axis), `Point constrained to ${axis.toUpperCase()}-axis`);
+				applyResult(
+					sketch.addPointOnAxisConstraint(pointId, axis),
+					`Point constrained to ${axis.toUpperCase()}-axis`,
+					STRICTER_EXISTS
+				);
 			} else {
+				const line = sketch.lines.get(lineId);
+				const covered =
+					line && hasStricterConstraint(sketch, new PointOnLineConstraint('', pointId, line.p1Id, line.p2Id));
 				applyResult(
 					sketch.addPointOnLineConstraint(pointId, lineId),
 					'Point on line constraint applied',
-					'Cannot constrain point to this line'
+					covered ? STRICTER_EXISTS : 'Cannot constrain point to this line'
 				);
 			}
 		};
@@ -705,10 +717,15 @@ export class ConstraintTool extends BaseTool {
 					if (!p1 || !p2) break;
 					mode = Math.abs(p2.x - p1.x) >= Math.abs(p2.y - p1.y) ? 'horizontal' : 'vertical';
 				}
-				if (mode === 'horizontal') sketch.addHorizontalConstraint(pair[0], pair[1]);
-				else sketch.addVerticalConstraint(pair[0], pair[1]);
-				applied = true;
-				toastMsg = mode === 'horizontal' ? 'Horizontal constraint applied' : 'Vertical constraint applied';
+				if (mode === 'horizontal') {
+					applyResult(
+						sketch.addHorizontalConstraint(pair[0], pair[1]),
+						'Horizontal constraint applied',
+						STRICTER_EXISTS
+					);
+				} else {
+					applyResult(sketch.addVerticalConstraint(pair[0], pair[1]), 'Vertical constraint applied', STRICTER_EXISTS);
+				}
 				break;
 			}
 			case 'dimension':
@@ -824,16 +841,20 @@ export class ConstraintTool extends BaseTool {
 					const line = sketch.lines.get(axisInfo.userLineId);
 					if (!line) break;
 					const addHoriz = (type === 'parallel') === (axisInfo.axis === 'x');
-					if (addHoriz) sketch.addHorizontalConstraint(line.p1Id, line.p2Id);
-					else sketch.addVerticalConstraint(line.p1Id, line.p2Id);
 					applyResult(
-						true,
-						`${type === 'parallel' ? 'Parallel' : 'Perpendicular'} to ${axisInfo.axis.toUpperCase()}-axis applied`
+						addHoriz
+							? sketch.addHorizontalConstraint(line.p1Id, line.p2Id)
+							: sketch.addVerticalConstraint(line.p1Id, line.p2Id),
+						`${type === 'parallel' ? 'Parallel' : 'Perpendicular'} to ${axisInfo.axis.toUpperCase()}-axis applied`,
+						STRICTER_EXISTS
 					);
 				} else {
-					if (type === 'parallel') sketch.addParallelConstraint(lIds[0], lIds[1]);
-					else sketch.addPerpendicularConstraint(lIds[0], lIds[1]);
-					applyResult(true, type === 'parallel' ? 'Parallel constraint applied' : 'Perpendicular constraint applied');
+					if (type === 'parallel') {
+						applyResult(sketch.addParallelConstraint(lIds[0], lIds[1]), 'Parallel constraint applied', STRICTER_EXISTS);
+					} else {
+						sketch.addPerpendicularConstraint(lIds[0], lIds[1]);
+						applyResult(true, 'Perpendicular constraint applied');
+					}
 				}
 				break;
 			}

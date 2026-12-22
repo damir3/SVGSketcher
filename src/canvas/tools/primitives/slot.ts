@@ -1348,8 +1348,8 @@ export class SlotTool extends BaseTool {
 		sketch.addTangentConstraint(outerArc.id, cap1.id);
 		sketch.addTangentConstraint(outerArc.id, cap2.id);
 		sketch.addTangentConstraint(innerArc.id, cap1.id);
+		// Both caps span the same gap between the concentric arcs, so the tangents already make them equal.
 		sketch.addTangentConstraint(innerArc.id, cap2.id);
-		sketch.addEqualRadiusConstraint(cap1.id, cap2.id);
 
 		// Dimensional constraints when locked
 		if (distLocked) {

@@ -601,7 +601,7 @@ export class RectangleTool extends BaseTool {
 	// Commit Methods
 	// =========================================================================
 
-	private commitAxisAlignedRect(min: Vec2, max: Vec2) {
+	private addRectGeometry(min: Vec2, max: Vec2) {
 		const { sketch } = this.ctx;
 		const p0 = sketch.addPoint(min);
 		const p1 = sketch.addPoint(new Vec2(max.x, min.y));
@@ -611,24 +611,30 @@ export class RectangleTool extends BaseTool {
 		const isConst = this.ctx.isConstructionMode;
 		sketch.addLine(p0.id, p1.id, isConst ? 'construction' : 'solid');
 		sketch.addLine(p1.id, p2.id, isConst ? 'construction' : 'solid');
-		sketch.addLine(p2.id, p3.id, isConst ? 'construction' : 'solid');
-		sketch.addLine(p3.id, p0.id, isConst ? 'construction' : 'solid');
+		const top = sketch.addLine(p2.id, p3.id, isConst ? 'construction' : 'solid');
+		const left = sketch.addLine(p3.id, p0.id, isConst ? 'construction' : 'solid');
+
+		return { points: [p0, p1, p2, p3] as const, top, left };
+	}
+
+	private applyRectDims(p0Id: string, p1Id: string, p2Id: string): void {
+		const { sketch } = this.ctx;
+		this.applyFieldDim('width', () => sketch.addDistanceConstraint(p0Id, p1Id, this.width));
+		this.applyFieldDim('height', () => sketch.addDistanceConstraint(p1Id, p2Id, this.height));
+	}
+
+	private commitCorner(c1: Vec2, c2: Vec2, snap: SnapResult | null): void {
+		const { sketch } = this.ctx;
+		const min = new Vec2(Math.min(c1.x, c2.x), Math.min(c1.y, c2.y));
+		const max = new Vec2(Math.max(c1.x, c2.x), Math.max(c1.y, c2.y));
+		const pts = [...this.addRectGeometry(min, max).points];
+		const [p0, p1, p2, p3] = pts;
 
 		sketch.addHorizontalConstraint(p0.id, p1.id);
 		sketch.addVerticalConstraint(p1.id, p2.id);
 		sketch.addHorizontalConstraint(p3.id, p2.id);
 		sketch.addVerticalConstraint(p0.id, p3.id);
-
-		this.applyFieldDim('width', () => sketch.addDistanceConstraint(p0.id, p1.id, this.width));
-		this.applyFieldDim('height', () => sketch.addDistanceConstraint(p1.id, p2.id, this.height));
-
-		return [p0, p1, p2, p3];
-	}
-
-	private commitCorner(c1: Vec2, c2: Vec2, snap: SnapResult | null): void {
-		const min = new Vec2(Math.min(c1.x, c2.x), Math.min(c1.y, c2.y));
-		const max = new Vec2(Math.max(c1.x, c2.x), Math.max(c1.y, c2.y));
-		const pts = this.commitAxisAlignedRect(min, max);
+		this.applyRectDims(p0.id, p1.id, p2.id);
 
 		if (this.startSnap) {
 			this.ctx.applySnapConstraintIfNeeded?.(this.findClosestPoint(pts, c1).id, this.startSnap);
@@ -666,15 +672,22 @@ export class RectangleTool extends BaseTool {
 		}
 
 		const halfSize = new Vec2(halfW, halfH);
-		const [p0, p1, p2, p3] = this.commitAxisAlignedRect(center.clone().sub(halfSize), center.clone().add(halfSize));
+		const { points, top, left } = this.addRectGeometry(center.clone().sub(halfSize), center.clone().add(halfSize));
+		const [p0, p1, p2, p3] = points;
+
+		// The shared midpoint makes the corners a parallelogram; one right angle and
+		// one horizontal side then leave only the center, width and height free.
+		const d1 = sketch.addLine(p0.id, p2.id, 'construction');
+		const d2 = sketch.addLine(p1.id, p3.id, 'construction');
+		sketch.addHorizontalConstraint(top.p2Id, top.p1Id);
+		sketch.addPerpendicularConstraint(top.id, left.id);
+		sketch.addMidpointConstraint(centerPtId, d1.id);
+		sketch.addMidpointConstraint(centerPtId, d2.id);
+		this.applyRectDims(p0.id, p1.id, p2.id);
 
 		if (snap && effectiveWorld) {
 			this.ctx.applySnapConstraintIfNeeded?.(this.findClosestPoint([p0, p1, p2, p3], effectiveWorld).id, snap);
 		}
-
-		const d1 = sketch.addLine(p0.id, p2.id, 'construction');
-		sketch.addLine(p1.id, p3.id, 'construction');
-		sketch.addMidpointConstraint(centerPtId, d1.id);
 
 		this.finalizeCommit('Center rectangle created');
 	}
@@ -708,8 +721,13 @@ export class RectangleTool extends BaseTool {
 
 		sketch.addParallelConstraint(l0.id, l2.id);
 		sketch.addParallelConstraint(l1.id, l3.id);
-		sketch.addPerpendicularConstraint(l0.id, l1.id);
-		sketch.addEqualLengthConstraint(l0.id, l2.id);
+
+		// Put the right angle at the top-left corner (Y points up), whichever way the
+		// rectangle was drawn. Corner i joins side i and the side before it.
+		const corners = [pCorner0, pCorner1, pCorner2, pCorner3];
+		const sides = [l0, l1, l2, l3];
+		const topLeft = corners.reduce((best, p, i) => (p.x - p.y < corners[best].x - corners[best].y ? i : best), 0);
+		sketch.addPerpendicularConstraint(sides[(topLeft + 3) % 4].id, sides[topLeft].id);
 
 		this.applyFieldDim('width', () => sketch.addDistanceConstraint(pCorner0.id, pCorner1.id, this.width));
 		this.applyFieldDim('height', () => sketch.addDistanceConstraint(pCorner1.id, pCorner2.id, this.height));

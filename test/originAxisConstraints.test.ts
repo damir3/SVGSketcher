@@ -320,6 +320,42 @@ describe('Origin & Axis Constraints', () => {
 			assert.equal(deserialized.getEquationsCount(), 2);
 		});
 
+		it('replaces point on axis with point at origin, keeping undo, redo and other points', () => {
+			for (const axis of ['x', 'y'] as const) {
+				for (const deferred of [false, true]) {
+					const sketch = new SketchDocument();
+					const p = sketch.addPoint({ x: 40, y: 30 });
+					const other = sketch.addPoint({ x: 70, y: 60 });
+					const onAxis = sketch.addPointOnAxisConstraint(p.id, axis)!;
+					const otherOnAxis = sketch.addPointOnAxisConstraint(other.id, axis)!;
+					const add = () => sketch.addOriginCoincidentConstraint(p.id);
+					const atOrigin = (deferred ? sketch.withDeferredSolve(add) : add())!;
+					assert.deepEqual(new Set(sketch.constraints.keys()), new Set([otherOnAxis.id, atOrigin.id]));
+					assert.ok(Math.hypot(p.x, p.y) < 1e-4);
+					assert.equal(sketch.solve().degreesOfFreedom, 1);
+
+					// The reverse order adds nothing either
+					assert.equal(sketch.addPointOnAxisConstraint(p.id, 'x'), null);
+					assert.equal(sketch.addPointOnAxisConstraint(p.id, 'y'), null);
+
+					sketch.undo();
+					assert.deepEqual(new Set(sketch.constraints.keys()), new Set([onAxis.id, otherOnAxis.id]));
+					sketch.redo();
+					assert.deepEqual(new Set(sketch.constraints.keys()), new Set([otherOnAxis.id, atOrigin.id]));
+				}
+			}
+		});
+
+		it('keeps point on axis when point at origin is rejected', () => {
+			const sketch = new SketchDocument();
+			const p = sketch.addPoint({ x: 40, y: 0 });
+			const onAxis = sketch.addPointOnAxisConstraint(p.id, 'x')!;
+			sketch.addFixedConstraint(p.id);
+			assert.equal(sketch.addOriginCoincidentConstraint(p.id), null);
+			assert.ok(sketch.constraints.has(onAxis.id));
+			assert.equal(sketch.points.get(p.id)!.x, 40);
+		});
+
 		it('supports undo and redo for origin and axis constraints', () => {
 			const sketch = new SketchDocument();
 			const p = sketch.addPoint({ x: 40, y: 40 });

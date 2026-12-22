@@ -17,6 +17,13 @@ const TWO_PI = 2 * Math.PI;
 
 export type ArcMode = 'three_point' | 'center' | 'tangent';
 
+/** Positions of a centerpoint arc's own points that put its end exactly on the snapped position. */
+interface CenterArcFit {
+	center: Vec2;
+	start: Vec2;
+	radius: number;
+}
+
 interface ConnectedCurveInfo {
 	entity: SketchLine | SketchArc;
 	tangentDir: Vec2; // Outward unit tangent in world coordinates
@@ -102,6 +109,8 @@ export class ArcTool extends BaseTool {
 	private arcPoint1WorldPos: Vec2 | null = null;
 	private arcCenterPrevAngle: number | null = null;
 	private arcCenterTotalAngle = 0;
+	// Points this tool added for the arc, as opposed to reused vertices.
+	private ownPointIds = new Set<string>();
 
 	// --- Tangent Arc State ---
 	private tangentStartPointId: string | null = null;
@@ -240,7 +249,8 @@ export class ArcTool extends BaseTool {
 			if (this.drawingStep === 1) {
 				this.popup.updateValueIfUnlocked('radius', this.getCenterStart(this.centerWorldPos, point, e.snap).radius);
 			} else if (this.arcPoint1WorldPos) {
-				const { sweep } = this.getCenterEnd(point);
+				const { sweep, radius } = this.getCenterEnd(point, this.shouldSnap() !== false ? e.snap : null);
+				this.popup.updateValueIfUnlocked('radius', radius);
 				this.popup.updateValueIfUnlocked('angle', (sweep * 180) / Math.PI);
 			}
 		} else {
@@ -342,6 +352,7 @@ export class ArcTool extends BaseTool {
 		this.arcPoint1WorldPos = null;
 		this.arcCenterPrevAngle = null;
 		this.arcCenterTotalAngle = 0;
+		this.ownPointIds.clear();
 
 		// tangent
 		this.tangentStartPointId = null;
@@ -487,11 +498,16 @@ export class ArcTool extends BaseTool {
 		} else if (this.drawingStep === 2) {
 			const cursor = snap?.worldPos ?? world;
 			this.updateCenterArcAngle(cursor);
-			const { end, radius, clockwise, sweep } = this.getCenterEnd(cursor);
+			const { center, start, end, radius, clockwise, sweep } = this.getCenterEnd(cursor, snap);
 			if (sweep < 1e-6) return;
-			const useSnap =
-				!this.popup.isLocked('angle') &&
-				((!this.popup.isLocked('radius') && !this.equalRadiusId) || end.distanceTo(cursor) < 1e-6);
+			// Attach the end only where the arc really passes, so that solving does not move other geometry.
+			const useSnap = !this.popup.isLocked('angle') && end.distanceTo(cursor) < 1e-6;
+			// A vertex takes precedence over a radius that was only matched to another curve.
+			if (Math.abs(radius - this.centerWorldPos!.distanceTo(this.arcPoint1WorldPos!)) > 1e-6) {
+				this.equalRadiusId = undefined;
+			}
+			if (this.ownPointIds.has(this.centerId!)) sketch.points.get(this.centerId!)!.copy(center);
+			if (this.ownPointIds.has(this.arcPoint1Id!)) sketch.points.get(this.arcPoint1Id!)!.copy(start);
 
 			const endId = this.acquirePoint(end, snap, useSnap, this.centerId, this.arcPoint1Id).id;
 			const arc = sketch.addArc(
@@ -518,15 +534,82 @@ export class ArcTool extends BaseTool {
 		return matchRadius(this.ctx, geometry, r => (r >= 2 ? atRadius(r) : null));
 	}
 
-	private getCenterEnd(cursor: Vec2) {
-		return arcCenter(
-			this.centerWorldPos!,
-			this.arcPoint1WorldPos!,
+	private getCenterEnd(cursor: Vec2, snap: ToolMouseEvent['snap']) {
+		const fit = this.fitCenterArc(snap);
+		const center = fit?.center ?? this.centerWorldPos!;
+		const start = fit?.start ?? this.arcPoint1WorldPos!;
+		const geometry = arcCenter(
+			center,
+			start,
 			cursor,
 			this.arcCenterTotalAngle,
 			this.popup.isLocked('angle') ? (this.popup.getNumericValue('angle', 90) * Math.PI) / 180 : undefined,
 			viewOrientation(this.ctx.viewport)
 		);
+		return { ...geometry, center, start, end: fit && snap ? snap.worldPos.clone() : geometry.end };
+	}
+
+	/**
+	 * Adjusts the new arc so that it ends at the snapped position without moving existing geometry. A radius that
+	 * was not entered follows the snap, an entered one is kept by moving the center. Returns null if the arc
+	 * cannot reach the position with the points that are still free.
+	 */
+	private fitCenterArc(snap: ToolMouseEvent['snap']): CenterArcFit | null {
+		if (!snap?.id || this.popup.isLocked('angle')) return null;
+		const center = this.centerWorldPos!;
+		const start = this.arcPoint1WorldPos!;
+		const end = snap.worldPos;
+		const radius = center.distanceTo(start);
+		const endRadius = center.distanceTo(end);
+		if (Math.abs(endRadius - radius) < 1e-6) return { center, start, radius };
+		const radiusEntered = this.popup.isLocked('radius');
+		// A curve can be met at many places, which is no reason to give up the radius.
+		const isVertex = snap.type === 'point' || Boolean(snap.feature);
+		if (!isVertex && (radiusEntered || this.equalRadiusId)) return null;
+
+		if (!radiusEntered && endRadius > 1e-3) {
+			const moved = pointAtDistance(center, start, endRadius);
+			if (this.canMoveOwnPoint(this.arcPoint1Id!, moved)) return { center, start: moved, radius: endRadius };
+		}
+
+		if (this.concentricId) return null;
+		const moved = this.centersThrough(start, end, center, radiusEntered ? radius : undefined).find(position =>
+			this.canMoveOwnPoint(this.centerId!, position)
+		);
+		return moved ? { center: moved, start, radius: moved.distanceTo(start) } : null;
+	}
+
+	/** Centers at equal distances from both ends, preferably the one closest to where the center was placed. */
+	private centersThrough(start: Vec2, end: Vec2, center: Vec2, radius?: number): Vec2[] {
+		const chord = new Vec2().subVectors(end, start);
+		const length = chord.length();
+		if (length < 1e-6) return [];
+		const middle = start.clone().lerp(end, 0.5);
+		const normal = new Vec2(-chord.y / length, chord.x / length);
+		const toCenter = new Vec2().subVectors(center, middle);
+		const closest = toCenter.dot(normal);
+		const offsets = [closest];
+		if (radius !== undefined) {
+			const square = radius * radius - (length * length) / 4;
+			if (square < -1e-9) return [];
+			offsets[0] = Math.sqrt(Math.max(0, square)) * (closest < 0 ? -1 : 1);
+		} else {
+			// A center aligned with another point can still slide along the guide.
+			if (Math.abs(normal.x) > 1e-3) offsets.push(toCenter.x / normal.x);
+			if (Math.abs(normal.y) > 1e-3) offsets.push(toCenter.y / normal.y);
+		}
+		return offsets.map(offset => middle.clone().add(normal.clone().multiplyScalar(offset)));
+	}
+
+	/** Whether the point belongs to the arc being drawn and its constraints still hold at the new position. */
+	private canMoveOwnPoint(id: string, position: Vec2): boolean {
+		if (!this.ownPointIds.has(id)) return false;
+		const { sketch } = this.ctx;
+		const constraints = [...sketch.constraints.values()].filter(c => c.entityIds.includes(id));
+		if (!constraints.length) return true;
+		const values = new Map(sketch.paramManager.getCurrentValues());
+		values.set(`${id}.x`, position.x).set(`${id}.y`, position.y);
+		return constraints.every(c => c.evaluate(values).every(residual => Math.abs(residual) < 1e-6));
 	}
 
 	private updateCenterArcAngle(effectiveWorld: Vec2): void {
@@ -570,11 +653,11 @@ export class ArcTool extends BaseTool {
 			createSvgLine(sc, ss, AUX_RAY_ATTRS, targetGroup);
 			renderRoundSnap(ctx, 'equal', equal, ss);
 		} else if (this.arcPoint1WorldPos) {
-			const { end, radius, clockwise } = this.getCenterEnd(cursor);
+			const { center: arcCenterPos, start, end, radius, clockwise } = this.getCenterEnd(cursor, ctx.snap);
 			renderArcPreviewVisual(
 				targetGroup,
-				sc,
-				viewport.worldToScreen(this.arcPoint1WorldPos),
+				viewport.worldToScreen(arcCenterPos),
+				viewport.worldToScreen(start),
 				viewport.worldToScreen(end),
 				radius * viewport.zoom,
 				clockwise,
@@ -650,7 +733,8 @@ export class ArcTool extends BaseTool {
 
 			// Automatically add tangent constraint between the connected curve and the new arc
 			if (this.connectedEntityId) {
-				sketch.addTangentConstraint(this.connectedEntityId, arc.id);
+				const connectedId = this.connectedEntityId;
+				sketch.inferConstraints(() => sketch.addTangentConstraint(connectedId, arc.id));
 			}
 
 			this.finalizeArcCommit(arc, 'Tangent arc created', geom.equal?.id);
@@ -739,13 +823,17 @@ export class ArcTool extends BaseTool {
 			return { id: snap.id, pos: snap.worldPos };
 		}
 		const pt = sketch.addPoint(fallbackPos);
+		this.ownPointIds.add(pt.id);
 		if (allowSnap) this.ctx.applySnapConstraintIfNeeded?.(pt.id, snap);
 		return { id: pt.id, pos: pt.clone() };
 	}
 
 	private finalizeArcCommit(arc: SketchArc, toastMessage: string, equalId?: string): void {
-		if (this.concentricId) this.ctx.sketch.addConcentricConstraint(this.concentricId, arc.id);
-		if (equalId) this.ctx.sketch.addEqualRadiusConstraint(equalId, arc.id);
+		const { sketch } = this.ctx;
+		sketch.inferConstraints(() => {
+			if (this.concentricId) sketch.addConcentricConstraint(this.concentricId, arc.id);
+			if (equalId) sketch.addEqualRadiusConstraint(equalId, arc.id);
+		});
 		this.constrainDimensions(arc);
 		this.ctx.sketch.commitTransaction();
 		this.resetState();

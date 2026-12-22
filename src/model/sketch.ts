@@ -1,6 +1,7 @@
 import type { CircleDistanceMode } from '../math/circleDistance';
 import type { PreparedCopy } from './copyGeometry';
 import type { SketchImage } from './image';
+import { dropImpliedConstraints } from './impliedConstraints';
 import type { NumericalSolver, ParamManager } from '../solver/solver';
 import type { IConstraint, SolverResult } from '../solver/types';
 import {
@@ -308,6 +309,25 @@ export class SketchDocument {
 	private batchSnapshot: SketchSnapshot | null = null;
 	private updatingOffsets = false;
 
+	private inferring = false;
+	/** Constraints the current transaction added on its own initiative, such as those of a snap. */
+	private inferredConstraintIds = new Set<string>();
+
+	/** Constraints added by `fn` are dropped at the end of the transaction if the others ensure them anyway. */
+	inferConstraints<T>(fn: () => T): T {
+		const outer = this.inferring;
+		this.inferring = true;
+		try {
+			return fn();
+		} finally {
+			this.inferring = outer;
+		}
+	}
+
+	noteInferredConstraint(constraint: IConstraint): void {
+		if (this.inferring && this.batchDepth > 0) this.inferredConstraintIds.add(constraint.id);
+	}
+
 	isInTransaction(): boolean {
 		return this.batchDepth > 0;
 	}
@@ -379,6 +399,11 @@ export class SketchDocument {
 
 	commitTransaction(coalesce = true): void {
 		if (this.batchDepth <= 0) return;
+		if (this.batchDepth === 1 && this.inferredConstraintIds.size) {
+			const ids = [...this.inferredConstraintIds];
+			this.inferredConstraintIds.clear();
+			dropImpliedConstraints(this, ids);
+		}
 		this.batchDepth--;
 		if (this.batchDepth === 0) {
 			if (this.batchSnapshot) {
@@ -392,6 +417,7 @@ export class SketchDocument {
 	rollbackTransaction(): void {
 		if (this.batchDepth <= 0) return;
 		this.batchDepth = 0;
+		this.inferredConstraintIds.clear();
 		if (this.batchSnapshot) {
 			const snap = this.batchSnapshot;
 			this.batchSnapshot = null;
@@ -404,6 +430,7 @@ export class SketchDocument {
 		this.batchDepth--;
 		if (this.batchDepth === 0) {
 			this.batchSnapshot = null;
+			this.inferredConstraintIds.clear();
 		}
 	}
 

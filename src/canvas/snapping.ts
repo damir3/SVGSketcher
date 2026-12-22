@@ -3,12 +3,12 @@ import { alignmentSearch } from './alignmentSnap';
 import { applySnapFeature, findSnapFeature } from './snapFeatures';
 import { isWithinCurveSpan, type GeoCurve } from '../math/intersection';
 import { getQueryKernel } from '../math/queries';
+import { getAxisAlignment } from '../model/axisAlignment';
 import type { SketchDocument } from '../model/sketch';
 import type { SketchLine, SketchPoint } from '../model/types';
 import type { Viewport } from './viewport';
 import { ORIGIN, Vec2 } from '../math/vector';
 import { SNAP_GEOMETRY_DISTANCE_PX, SNAP_GRID_DISTANCE_PX, SNAP_POINT_DISTANCE_PX } from './distances';
-import { HorizontalConstraint, VerticalConstraint } from '../solver/constraints';
 import { isConstraintTool, type AlignmentMode, type SnapResult, type ToolType } from './tools';
 import { showToast } from '../ui/toast';
 
@@ -373,6 +373,10 @@ export function findSnapTarget(
 }
 
 export function applySnapConstraint(sketch: SketchDocument, pointId: string, snap: SnapResult | null): void {
+	sketch.inferConstraints(() => addSnapConstraint(sketch, pointId, snap));
+}
+
+function addSnapConstraint(sketch: SketchDocument, pointId: string, snap: SnapResult | null): void {
 	if (snap?.alignment) {
 		const { x, y } = snap.alignment;
 		sketch.withDeferredSolve(() => {
@@ -438,15 +442,12 @@ export function applyAutoOrientation(sketch: SketchDocument, p1Id: string, p2Id:
 	if (!axis) return;
 
 	const isHoriz = axis === 'horizontal';
-	const Ctor = isHoriz ? HorizontalConstraint : VerticalConstraint;
-	const exists = [...sketch.constraints.values()].some(
-		c => c instanceof Ctor && ((c.p1Id === p1Id && c.p2Id === p2Id) || (c.p1Id === p2Id && c.p2Id === p1Id))
+	// Both ends may already be held in line, for example by lying on the same axis.
+	if (getAxisAlignment(sketch).shares(isHoriz ? 'y' : 'x', p1Id, p2Id)) return;
+	sketch.inferConstraints(() =>
+		isHoriz ? sketch.addHorizontalConstraint(p1Id, p2Id) : sketch.addVerticalConstraint(p1Id, p2Id)
 	);
-	if (!exists) {
-		if (isHoriz) sketch.addHorizontalConstraint(p1Id, p2Id);
-		else sketch.addVerticalConstraint(p1Id, p2Id);
-		showToast(`${isHoriz ? 'Horizontal' : 'Vertical'} constraint applied`);
-	}
+	showToast(`${isHoriz ? 'Horizontal' : 'Vertical'} constraint applied`);
 }
 
 export function computeAxisSnappedWorldPos(

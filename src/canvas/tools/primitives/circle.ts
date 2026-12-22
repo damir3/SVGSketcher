@@ -196,8 +196,10 @@ export class CircleTool extends BaseTool {
 			}
 		}
 
-		if (this.concentricId) sketch.addConcentricConstraint(this.concentricId, circle.id);
-		if (equal) sketch.addEqualRadiusConstraint(equal.id, circle.id);
+		sketch.inferConstraints(() => {
+			if (this.concentricId) sketch.addConcentricConstraint(this.concentricId, circle.id);
+			if (equal) sketch.addEqualRadiusConstraint(equal.id, circle.id);
+		});
 		if (labelPosition && this.popup.isLocked('radius')) {
 			const constraint = sketch.addRadiusConstraint(circle.id, radius, dimensionMode);
 			const expression = this.popup.getExpression('radius');

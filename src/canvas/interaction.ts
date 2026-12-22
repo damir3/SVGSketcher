@@ -266,7 +266,7 @@ export class CanvasInteraction implements SelectInteractionHost {
 			setCursor: (cursor: string) => {
 				this.svg.style.cursor = cursor;
 			},
-			showToast: (msg: string) => showToast(msg),
+			showToast,
 			onEditDimension: (c, screenPos, isNew) => this.onEditDimension?.(c, screenPos, isNew),
 			get onConfirmConstraintDelete() {
 				return self.onConfirmConstraintDelete;

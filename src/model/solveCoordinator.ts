@@ -4,7 +4,7 @@ import { serializeConstraint } from '../solver/constraints/serialization';
 import { isDependentDimension } from '../solver/constraintDependency';
 import { pointMotions, type PointMotion } from '../solver/pointMotions';
 import { checkConstraints, updateReferenceValues } from '../solver/constraintInspection';
-import { getRadial } from './constraintOperations';
+import { findSupersededConstraints, getRadial } from './constraintOperations';
 import { addOffsetArcTangencyAlignment, syncOffsetSources } from './offsetSync';
 import { prepareSplineConstraints } from './splineOperations';
 import { ParamManager, NumericalSolver } from '../solver/solver';
@@ -430,6 +430,15 @@ export class SolveCoordinator {
 		}
 		this.lastSolverResult = res;
 		this.lastSolveTimeMs = performance.now() - start;
+		// Only once the stricter constraint is accepted, so that a rejected one leaves the sketch as it was.
+		for (const id of pending.keys()) {
+			const accepted = this.sketch.constraints.get(id);
+			if (!accepted) continue;
+			for (const weaker of findSupersededConstraints(this.sketch, accepted)) {
+				this.sketch.constraints.delete(weaker.id);
+				this.sketch.selection.constraintIds.delete(weaker.id);
+			}
+		}
 		if (!rejected && snapshot) this.sketch.pushSnapshot(snapshot);
 		else this.sketch.notify();
 		if (rejected) {

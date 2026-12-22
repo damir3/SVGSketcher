@@ -1,7 +1,9 @@
 import { BaseTool } from '../base';
 import type { SnapResult, ToolContext, ToolMouseEvent, ToolRenderContext } from '../types';
 import { Vec2 } from '../../../math/vector';
+import { getAxisAlignment } from '../../../model/axisAlignment';
 import { isPointAttachedToCurve } from '../../../model/constraintLinks';
+import { EqualLengthConstraint } from '../../../solver/constraints';
 import { ToolPopup } from '../../../ui/tool-popup';
 import { createSvgCircle, createSvgLine } from '../../svg';
 import { highlightRoundCurve, renderAlignment, renderSnapMarker } from '../../snapPreview';
@@ -87,6 +89,8 @@ export class LineTool extends BaseTool {
 	private start: string | SnapResult | null = null;
 	private startOnTarget = false;
 	private origins: ReturnType<typeof tangentOrigins> = [];
+	// Equal constraints inferred while drawing the current chain of segments.
+	private inferredEquals: string[] = [];
 	private lastPointer: LinePointer | null = null;
 
 	override activate(ctx: ToolContext): void {
@@ -408,12 +412,14 @@ export class LineTool extends BaseTool {
 		} else if (inference) {
 			if (inference.kind === 'tangent') {
 				const contact = inference.contact === 'start' ? startId : endId;
-				sketch.withDeferredSolve(() => {
+				const addTangent = () => {
 					sketch.addPointOnCircleConstraint(contact, inference.curve.id);
 					sketch.addTangentConstraint(line.id, inference.curve.id);
-				});
-			} else if (inference.kind === 'parallel') sketch.addParallelConstraint(inference.lineId, line.id);
-			else sketch.addPerpendicularConstraint(inference.lineId, line.id);
+				};
+				sketch.inferConstraints(() => sketch.withDeferredSolve(addTangent));
+			} else if (inference.kind === 'parallel') {
+				sketch.inferConstraints(() => sketch.addParallelConstraint(inference.lineId, line.id));
+			} else sketch.inferConstraints(() => sketch.addPerpendicularConstraint(inference.lineId, line.id));
 		} else if (!snap?.alignment && !snap?.extensionFrom && !this.ctx.isSnapModifierPressed) {
 			// Inferring a near-axis direction must not move a snapped feature.
 			const alreadyAligned = Math.abs(end.x - start.x) < 1e-9 || Math.abs(end.y - start.y) < 1e-9;
@@ -421,7 +427,11 @@ export class LineTool extends BaseTool {
 				this.ctx.applyAutoOrientationConstraint?.(startId, endId);
 			}
 		}
-		if (equal) sketch.addEqualLengthConstraint(equal.lineId, line.id);
+		if (equal) {
+			const constraint = sketch.inferConstraints(() => sketch.addEqualLengthConstraint(equal.lineId, line.id));
+			if (constraint) this.inferredEquals.push(constraint.id);
+		}
+		this.dropImpliedEquals();
 		if (length !== undefined) {
 			const constraint = sketch.addDistanceConstraint(startId, endId, length);
 			const expression = this.popup.getExpression('length');
@@ -437,6 +447,20 @@ export class LineTool extends BaseTool {
 		}
 		this.ctx.requestRender();
 		return true;
+	}
+
+	/** Closing a rectangle with horizontal and vertical sides already makes its opposite sides equal. */
+	private dropImpliedEquals(): void {
+		if (!this.inferredEquals.length) return;
+		const { sketch } = this.ctx;
+		const alignment = getAxisAlignment(sketch);
+		this.inferredEquals = this.inferredEquals.filter(id => {
+			const equal = sketch.constraints.get(id);
+			if (!(equal instanceof EqualLengthConstraint)) return false;
+			if (!alignment.impliesEqualLength(equal)) return true;
+			sketch.removeConstraint(id);
+			return false;
+		});
 	}
 
 	private constrainAngle(lineId: string, angle: number): void {
@@ -455,6 +479,7 @@ export class LineTool extends BaseTool {
 		this.start = null;
 		this.onStateChange?.();
 		this.origins = [];
+		this.inferredEquals = [];
 		this.lastPointer = null;
 		this.popup.hide();
 		this.ctx.renderer.clearPreviews();

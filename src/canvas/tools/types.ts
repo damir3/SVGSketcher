@@ -154,7 +154,7 @@ export interface ToolContext {
 	setCursor(cursor: string): void;
 
 	/** Display user notification toast */
-	showToast(message: string): void;
+	showToast(message: string, durationMs?: number): void;
 
 	/** Dimension edit callback */
 	/** Return true to own confirmation of a newly created dimension's transaction. */

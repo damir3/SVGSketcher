@@ -165,7 +165,7 @@ test('radius threshold scales with zoom', () => {
 	assert.deepEqual(constraints(), []);
 });
 
-test('arc start vertex wins over an inferred radius and an incompatible end cannot pull a matched radius', () => {
+test('a vertex at either end of an arc wins over a radius matched to another curve', () => {
 	for (const atStart of [true, false]) {
 		const { sketch, pt, click, constraints } = scene(new ArcTool());
 		sketch.addCircle(pt(-60, 30).id, 20);
@@ -174,11 +174,24 @@ test('arc start vertex wins over an inferred radius and an incompatible end cann
 		click(60.5, 30);
 		click(40, 51);
 		const [arc] = sketch.arcs.values();
-		if (atStart) assert.equal(arc.startPointId, vertex.id);
-		else assert.notEqual(arc.endPointId, vertex.id);
-		assert.equal(arc.radius, atStart ? 20.5 : 20);
-		assert.deepEqual(constraints(), atStart ? [] : ['equal_radius']);
+		assert.equal(atStart ? arc.startPointId : arc.endPointId, vertex.id);
+		assert.ok(Math.abs(arc.radius - (atStart ? 20.5 : 21)) < 1e-6);
+		assert.deepEqual([vertex.x, vertex.y], atStart ? [60.5, 30] : [40, 51]);
+		assert.deepEqual(constraints(), []);
 	}
+});
+
+test('an arc keeps a matched radius if its end vertex lies on it', () => {
+	const { sketch, pt, click, constraints } = scene(new ArcTool());
+	sketch.addCircle(pt(-60, 30).id, 20);
+	const vertex = pt(40, 50);
+	click(40, 30);
+	click(60.5, 30);
+	click(40, 50);
+	const [arc] = sketch.arcs.values();
+	assert.equal(arc.endPointId, vertex.id);
+	assert.equal(arc.radius, 20);
+	assert.deepEqual(constraints(), ['equal_radius']);
 });
 
 test('fixed references can drive both snaps without copying reference geometry', () => {
