@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 20
       - name: Install JavaScript dependencies
-        run: npm install
+        run: npm ci
       - name: Install Rust target and bindings tool
         run: |
           rustup target add wasm32-unknown-unknown
