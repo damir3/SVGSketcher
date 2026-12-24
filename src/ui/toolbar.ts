@@ -35,8 +35,8 @@ const TOOLBAR_SECTIONS: ReadonlyArray<{
 			{ key: 'circle', icon: ICONS.circle, title: 'Circle (C)' },
 			{ key: 'polygon', icon: ICONS.polygon, title: 'Circumscribed Polygon (G)' },
 			{ key: 'arc', icon: ICONS.arc_center, title: 'Centerpoint Arc (A)', tooltip: 'Center Arc (A)' },
-			{ key: 'slot', icon: ICONS.slot_center_to_center, title: 'Center to Center Slot (S)' },
-			{ key: 'spline', icon: ICONS.spline_fit, title: 'Fit Point Spline', tooltip: 'Fit Spline' },
+			{ key: 'slot', icon: ICONS.slot_center_to_center, title: 'Center to Center Slot' },
+			{ key: 'spline', icon: ICONS.spline_fit, title: 'Fit Point Spline (S)', tooltip: 'Fit Spline (S)' },
 			{ key: 'ellipse', icon: ICONS.ellipse, title: 'Ellipse (E)' },
 			{ key: 'text', icon: ICONS.text, title: 'Text' },
 			{
@@ -65,7 +65,7 @@ const TOOLBAR_SECTIONS: ReadonlyArray<{
 		title: 'Tools',
 		attr: 'data-tool',
 		items: [
-			{ key: 'select', active: true, icon: ICONS.select, title: 'Select & Drag (V)', tooltip: 'Select (V)' },
+			{ key: 'select', active: true, icon: ICONS.select, title: 'Select & Drag', tooltip: 'Select' },
 			{ key: 'delete', icon: ICONS.delete, title: 'Delete' },
 			{ key: 'break', icon: ICONS.break, title: 'Break (B)' },
 			{ key: 'trim', icon: ICONS.trim, title: 'Trim (T)' },
@@ -145,15 +145,15 @@ const TOOL_MODE_BUTTONS: Readonly<Record<string, Readonly<Record<string, ToolMod
 		three_tangent: { icon: ICONS.circle_3tangent, title: '3-Tangent Circle (C)' },
 	},
 	slot: {
-		center_to_center: { icon: ICONS.slot_center_to_center, title: 'Center to Center Slot (S)' },
-		center_point: { icon: ICONS.slot_center_point, title: 'Center Point Slot (S)' },
-		overall: { icon: ICONS.slot_overall, title: 'Overall Slot (S)' },
-		three_point_arc: { icon: ICONS.slot_arc_3point, title: '3-Point Arc Slot (S)' },
-		center_point_arc: { icon: ICONS.slot_arc_center, title: 'Center Point Arc Slot (S)' },
+		center_to_center: { icon: ICONS.slot_center_to_center, title: 'Center to Center Slot' },
+		center_point: { icon: ICONS.slot_center_point, title: 'Center Point Slot' },
+		overall: { icon: ICONS.slot_overall, title: 'Overall Slot' },
+		three_point_arc: { icon: ICONS.slot_arc_3point, title: '3-Point Arc Slot' },
+		center_point_arc: { icon: ICONS.slot_arc_center, title: 'Center Point Arc Slot' },
 	},
 	spline: {
-		fit: { icon: ICONS.spline_fit, title: 'Fit Point Spline', tooltip: 'Fit Spline' },
-		control: { icon: ICONS.spline_control, title: 'Control Point Spline', tooltip: 'Control Spline' },
+		fit: { icon: ICONS.spline_fit, title: 'Fit Point Spline (S)', tooltip: 'Fit Spline (S)' },
+		control: { icon: ICONS.spline_control, title: 'Control Point Spline (S)', tooltip: 'Control Spline (S)' },
 	},
 	ellipse: {
 		ellipse: { icon: ICONS.ellipse, title: 'Ellipse (E)' },

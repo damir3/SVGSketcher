@@ -14,7 +14,8 @@ import type { ConstraintRenderContext } from '../solver/constraints';
 import { Vec2 } from '../math/vector';
 import { getHighlightedBadgeIds } from '../model/selection';
 import { LineBadgeLayout } from './lineBadges';
-import { renderConstraintBadge, renderBadgeOnCircle } from './badgeIcons';
+import { BadgePlacer } from './badgePlacer';
+import { getCircleBadgePosition, renderConstraintBadge } from './badgeIcons';
 import { getGridRenderKey, renderGridAndAxes } from './gridRenderer';
 import { renderDofOverlay } from './dofOverlay';
 
@@ -637,6 +638,7 @@ export class SVGRenderer {
 		targetGroup.innerHTML = '';
 		const lineBadges = dimensionsOnly ? undefined : new LineBadgeLayout(sketch, viewport);
 		if (lineBadges) viewport.pointBadgeOffsets = new Map();
+		const badgePlacer = new BadgePlacer(sketch, viewport);
 		const highlighted = dimensionsOnly ? new Set<string>() : getHighlightedBadgeIds(sketch);
 		const segments: { id: string; p1Id: string; p2Id: string; label: string }[] = [];
 
@@ -646,7 +648,8 @@ export class SVGRenderer {
 			targetGroup,
 			isSelected: false,
 			lineBadges,
-			renderBadge: (id, position, label) => {
+			renderBadge: (id, desired, label) => {
+				const position = badgePlacer.place(desired);
 				renderConstraintBadge(
 					this.constraintGroup,
 					id,
@@ -655,22 +658,15 @@ export class SVGRenderer {
 					highlighted.has(id),
 					this.constraintBadgesVisible
 				);
+				return position;
 			},
 			renderBadgeOnSegment: (id, p1Id, p2Id, label) => {
 				// Place point-bound badges first so segment badges can move along the line.
 				segments.push({ id, p1Id, p2Id, label });
 			},
 			renderBadgeOnCircle: (id, circleId, label) => {
-				renderBadgeOnCircle(
-					this.constraintGroup,
-					id,
-					circleId,
-					sketch,
-					viewport,
-					label,
-					highlighted.has(id),
-					this.constraintBadgesVisible
-				);
+				const pos = getCircleBadgePosition(sketch, viewport, circleId);
+				if (pos) ctx.renderBadge(id, pos, label);
 			},
 			renderLinearDimensionVisual,
 			patternCheckboxGroup: this.patternCheckboxGroup,

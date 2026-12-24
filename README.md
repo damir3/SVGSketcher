@@ -1,29 +1,72 @@
 # SVG Sketcher
 
-SVG Sketcher is a browser-based 2D CAD editor for drawings that stay editable through dimensions, geometric constraints, and named parameters. Its geometric solver updates the sketch as you drag geometry or change a dimension, and SVG exports can be reopened for further editing.
+SVG Sketcher is a parametric 2D CAD editor that runs in your browser. Drag a point or change a dimension and the solver updates the drawing to satisfy its constraints. Save the sketch as an SVG and reopen it later with its dimensions, constraints, and named parameters intact.
 
-## Live Demo
+**[Open the live demo](https://damir3.github.io/SVGSketcher/)** · [Chainring example](./samples/chainring.svg) · [Quick Start](#quick-start)
 
-Try it online: **[https://damir3.github.io/SVGSketcher/](https://damir3.github.io/SVGSketcher/)**
+![A fully constrained chainring in SVG Sketcher, with dimensions on the canvas and the selected line’s constraints in the inspector](./docs/screenshot.png)
 
-![SVG Sketcher interface](./docs/screenshot.png)
+## Quick Start
+
+**[Open the live demo](https://damir3.github.io/SVGSketcher/)** or follow the steps below to run SVG Sketcher locally.
+
+First time setting up the project? See [Prerequisites](#prerequisites).
+
+1. From the repository root, run `npm ci` to install dependencies.
+2. Run `npm run build:kernel && npm run dev`, then open the local URL printed by Vite.
+3. Drag [`samples/chainring.svg`](./samples/chainring.svg) from the repository onto the canvas to open an editable chainring sketch.
 
 ## Features
 
-- **Drawing.** Create points, lines, regular polygons, rectangles (including rounded rectangles), circles, arcs, ellipses, elliptical arcs, and straight or curved slots. Draw splines through fit points or with control points, and add text in a box or along a path.
-- **Geometry editing.** Trim, extend, or split curves, round corners with fillets, bevel them with chamfers, and offset connected chains on one or both sides. Mirror geometry or repeat it with circular and rectangular patterns that support suppressing individual copies.
-- **Geometric constraints.** Fix points, make entities coincident, or constrain a point to an object or midpoint. Apply horizontal, vertical, parallel, perpendicular, collinear, tangent, concentric, symmetric, equal-length, and equal-radius relationships. Use the origin and axes as references.
-- **Dimensions and parameters.** Set distances, angles, radii, and diameters. Drive dimensions with expressions such as `width / 2` and change related dimensions together by editing a named parameter. Use the inspector to edit properties and check the sketch's remaining degrees of freedom.
-- **Sketching workspace.** Use an adaptive grid, snap to geometry, and draw construction geometry. Select and drag entities or use directional box selection. Pan, zoom, fit the view to the sketch or selection, and undo or redo edits. Toggle closed-region fills, constraint badges, and dimension labels independently, and switch between light and dark color themes.
-- **SVG import and export.** Open or drop an SVG onto the canvas. Import supported SVG shapes and paths as sketch geometry. SVG Sketcher exports include editable geometry, constraints, parameters, and the saved view in metadata alongside the visible SVG artwork.
+- **Drawing.** Create points, lines, rectangles, regular polygons, circles, arcs, ellipses, elliptical arcs, and straight or curved slots. Start a line at its midpoint, round a rectangle’s corners, or construct a circle tangent to two or three lines.
+- **Splines and text.** Draw a spline through fit points or shape it with a control polygon. Place text in a box or along a path.
+- **Editing.** Trim, extend, or break curves. Add fillets and chamfers, or offset a connected chain on one or both sides. Use **Transform / Copy** to move, rotate, or scale a selection while optionally keeping the original.
+- **Patterns and symmetry.** Mirror geometry or repeat it in a circular or rectangular pattern. Suppress individual copies to leave gaps in a pattern.
+- **Constraints.** Fix geometry, join points, or attach a point to a curve or midpoint. Constrain orientation, parallelism, perpendicularity, collinearity, tangency, concentricity, symmetry, and equal lengths or radii. Use the axes and origin as references.
+- **Dimensions and parameters.** Set distances, angles, radii, and diameters. Define a parameter such as `width` under **Edit → Parameters…**, then use `width / 2` in a dimension. Changing `width` updates every dimension that depends on it.
+- **Workspace.** Select by dragging a box, snap to geometry, and switch between solid and engineering lines. The **View** menu controls the grid, closed-region fills, constraint badges, dimension labels, and light or dark theme.
 
-Click the DoF badge in the footer to toggle motion arrows. Purple arrows show how points can move, including sliding along a line and rotating around a fixed center. Orange arrows mark adjustable radii. Linked points can share a degree of freedom, so several arrows may correspond to a single DoF.
+### SVG files and image tracing
 
-Look for a triangle at a segment or circular arc midpoint, an X at a curve intersection, or a diamond at a circle or ellipse quadrant. Placing a point there adds constraints that follow the geometry. Existing vertices take priority. Hold Command on macOS or Ctrl on Windows and Linux to bypass snapping.
+Open an SVG to turn supported shapes and paths into sketch geometry. When saving, choose the units, line width, and which layers appear in the artwork. For example, you can hide dimensions in the exported drawing and still edit them when you reopen the file in SVG Sketcher. The SVG metadata also stores the viewport.
 
-The snapping button in the header turns the grid and alignment guides on and off. Snaps to points, curves and axes stay on, and auto constraints follow Settings.
+Choose **File → Add Image…** to place a reference image. Adjust its size and opacity, then choose **Convert to Primitives** to preview the trace. Use **Outline** for the boundaries of filled shapes or **Centerline** for the middle of each stroke.
 
-Choose which constraints are added while you draw under **File → Settings…** or with the gear button in the header. The choice is saved in the browser. Every auto constraint except **Equal** is on by default. Sides, tangencies and other constraints that define a shape are always added.
+The SVG links to reference images by filename. Keep them next to the SVG for viewing in other apps. When you reopen the sketch in SVG Sketcher, use **Replace Image** to reconnect each local file.
+
+## Shortcuts
+
+| Action | Keys or gesture |
+| --- | --- |
+| Point, line, rectangle, polygon | `P`, `L`, `R`, `G` |
+| Circle, arc, ellipse, spline | `C`, `A`, `E`, `S` |
+| Choose a tool variant | `Alt` + its number (e.g. `Alt+2` for Midpoint Line with Line active) |
+| Toggle construction mode | `X` |
+| Trim, break, offset, mirror | `T`, `B`, `O`, `M` |
+| Dimension, coincident, horizontal/vertical, fix | `D`, `I`, `H`, `F` |
+| Cancel the current action or return to Select when the tool is idle | `Esc` or right-click |
+| Pan, zoom, fit sketch or selection | Right-drag, scroll, `Z` |
+| Temporarily bypass snapping | Hold `Ctrl` |
+| Open, save, edit parameters | `Ctrl+O`, `Ctrl+S`, `Ctrl+P` |
+| Undo, redo | `Ctrl+Z`, `Ctrl+Shift+Z` |
+
+On macOS, use `⌘` for `Ctrl` and `Option` for `Alt`.
+
+## Sketching tips
+
+### Inspect constraints and degrees of freedom
+
+Hover over geometry to highlight related measurements, or hover over a constraint badge to see the objects it connects. In the inspector, edit values inline and follow **Center** to inspect the center of a circle, arc, ellipse, or elliptical arc.
+
+Click the **DoF** badge in the footer to see how the sketch can still move. Purple arrows show how points can slide or rotate. Orange arrows mark adjustable radii. Linked points can share a degree of freedom, so several arrows may represent a single DoF.
+
+### Snapping and automatic constraints
+
+The magnet button toggles grid snapping and alignment guides. Snaps to points, curves, and axes stay active. To hide the grid itself, use **View → Grid**.
+
+Choose which constraints to add automatically under **File → Settings…**. The browser remembers your choices. All automatic constraints except **Equal** are enabled by default. Constraints that define a shape are always added.
+
+Look for a triangle at a segment or circular arc midpoint, an X at a curve intersection, or a diamond at a circle or ellipse quadrant. Placing a point there adds constraints that follow the geometry. Existing vertices take priority.
 
 **Smart Alignment** draws dashed guides from visible vertices and centers when you place a point, a line endpoint, a circle center, or an arc center or endpoint. Click on a guide to add Horizontal or Vertical. At a crossing, the new point follows the X coordinate of one source and the Y coordinate of the other. When only the sweep of an arc is free, one guide locates the endpoint on its circle. Direct snaps to geometry and locked dimensions take priority.
 
@@ -33,15 +76,21 @@ With **Equal** turned on in Settings, an **=** marker matches the length of the 
 
 When placing the center of a circle or arc, click a highlighted center marked **◎** to add Concentric. The centers move together until you remove the constraint. With **Equal** turned on in Settings, **=** matches the radius of a highlighted circle or arc. Click or press Enter to add Equal Radius. A locked dimension or a snap to an existing vertex takes priority.
 
-Move beyond either end of a segment to see its dashed extension. Start or finish a line on the guide to attach that point with Point on Line. The original segment stays the same length. Hold Command on macOS or Ctrl on Windows and Linux to bypass either snap.
+Move beyond either end of a segment to see its dashed extension. Start or finish a line on the guide to attach that point with Point on Line. The original segment stays the same length.
+
+### Tangent lines
 
 To draw a tangent from an external point, move the cursor near either point of tangency on a circle or circular arc. To start on the curve, click it first and move in either tangential direction. A small circle touching a line marks the tangent snap. Only contacts on the visible sweep of an arc are offered.
 
 For a common tangent, click near the desired contact on the first circle, then hover near a contact on the second. Choose the same side for an external tangent or opposite sides for an internal tangent. Two tangent markers show the exact contacts. Click or press Enter to attach both ends. The first contact can slide along the curve during preview. Existing vertices keep their position.
 
+### Measuring circles and arcs
+
 With **Dimension**, pick the outlines of two circles or circular arcs to measure the distance between their centers. For two circles, move near the line of centers in the gap to measure clearance, or past either center to measure the outside span. Move away from the gap between the centers for center distance. Press Tab or Shift+Tab to cycle through the available measurements and keep your choice while placing the label. Click to place it.
 
 Touching and intersecting circles have no positive gap. For nested circles, measure the clearance on the narrow side or dimension the outer circle directly for its diameter. Concentric circles and arcs keep their radial distance dimension.
+
+### Breaking and extending curves
 
 Use **Break** to split a line or circular arc at the intersections bounding the clicked section. The pieces share endpoints. Line pieces stay collinear, and arc pieces share a center and radius. A length or sweep dimension still measures the original span. Tangencies follow the pieces containing their contact points.
 
@@ -49,30 +98,37 @@ With **Extend**, click near the end you want to extend. A shared vertex stays in
 
 ## Development
 
-Start the local development server:
+### Prerequisites
+
+- Install [Node.js](https://nodejs.org/en/download) with npm. The project’s CI uses Node.js 20.
+- Install [Rust](https://rustup.rs/) 1.88 or later via rustup to get the Rust compiler and Cargo.
+
+Then install the WebAssembly target and the project’s pinned version of `wasm-bindgen`.
 
 ```bash
-npm run dev
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.105 --locked
 ```
 
-Open [http://localhost:5173](http://localhost:5173) in your browser.
+Follow [Quick Start](#quick-start) for the initial setup. For subsequent sessions, run `npm run dev`. Rebuild the kernel with `npm run build:kernel` after changing Rust code.
 
-Build for production:
+### Builds and tests
 
-```bash
-npm run build
-```
+| Command | Purpose |
+| --- | --- |
+| `npm run build` | Build the production app using the existing WebAssembly kernel. |
+| `npm run build:wasm` | Rebuild both the kernel and the production app. |
+| `npm test` | Run the editor tests against the compiled kernel. |
+| `npm run test:rust` | Run the Rust workspace tests. |
+| `npm run check` | Check TypeScript types and formatting, check Rust formatting, and run the editor tests. |
 
-The editor runs on a Rust/WebAssembly geometry and solver kernel (`npm run build:kernel`). See [Rust kernel setup and verification](./docs/rust-kernel.md).
-
-Reproducible large scenes and WASM performance measurements are available in the [performance benchmark guide](./benchmarks/README.md).
+See the [Rust kernel guide](./docs/rust-kernel.md) for setup and verification, and the [benchmark guide](./benchmarks/README.md) for performance measurements on reproducible scenes.
 
 ## Embedding
 
-A custom browser entry point can call `startSketcher` from `src/app.ts` once
-the page has mounted its `#app` element. The optional `onReady` callback
-receives the sketch, canvas and viewport, along with methods to set the sketch
-name and supply fixed reference geometry for snapping and region display.
+Call [`startSketcher`](./src/app.ts) after mounting the `#app` element. The optional `onReady` callback provides the sketch, canvas, viewport, and methods to set the sketch name and supply fixed reference geometry for snapping and region display.
+
+Pass a `projectionHost` to enable **Project** (`U`). The host handles hover and pick events so users can project model edges and points into the sketch as fixed references. Embedded editors default to **Export SVG…**. The standalone app uses `svgAction: 'save'` for **Save…**.
 
 ## License
 

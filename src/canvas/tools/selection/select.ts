@@ -1,6 +1,6 @@
 import { canBatchQuery } from '../../geometryQueries';
 import { BaseTool } from '../base';
-import type { HoverTarget, FindHoverTargetOptions } from '../hoverTarget';
+import { findBadgeAt, type HoverTarget, type FindHoverTargetOptions } from '../hoverTarget';
 import type { ITool, SnapResult, ToolType } from '../types';
 import type { SketchDocument } from '../../../model/sketch';
 import type { SketchSnapshot } from '../../../model/history';
@@ -12,7 +12,7 @@ import { DimensionTool } from '../constraints/dimension';
 import { AABB, curveContainedInAABB, curvesIntersectAABB } from '../../../math/aabb';
 import type { GeoCurve } from '../../../math/intersection';
 import { Vec2 } from '../../../math/vector';
-import { LABEL_DISTANCE_PX } from '../../distances';
+import { LABEL_DISTANCE_PX, POINT_MARKER_DISTANCE_PX } from '../../distances';
 import { hitGizmoHandle } from '../../modifyPreviews';
 import {
 	findArcNear,
@@ -403,7 +403,17 @@ export class SelectTool extends BaseTool {
 				| undefined;
 
 			const nearPoint = type !== 'constraint' ? findPointNear(host.sketch, host.viewport, screen) : null;
-			if (nearPoint) {
+			// The hit area of a point is larger than its marker and can cover a nearby badge.
+			const isOnPoint =
+				nearPoint && host.viewport.worldToScreen(nearPoint).distanceTo(screen) <= POINT_MARKER_DISTANCE_PX;
+			const badgeId =
+				host.activeTool === 'select' && type !== 'constraint' && !isOnPoint
+					? findBadgeAt(host.svg, host.sketch, screen)
+					: null;
+			if (badgeId) {
+				id = badgeId;
+				type = 'constraint';
+			} else if (nearPoint) {
 				id = nearPoint.id;
 				type = 'point';
 			} else if (!type) {

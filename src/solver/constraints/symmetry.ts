@@ -2,9 +2,12 @@ import { Vec2 } from '../../math/vector';
 import type { JacobianEntry } from '../types';
 import { BaseConstraint, computeNumericJacobianForEquation, readParamPoint } from './base';
 import type { ConstraintRenderContext } from './renderContext';
+import type { Viewport } from '../../canvas/viewport';
 import { SYMMETRY_CHORD_ATTRS } from '../../canvas/styles';
 import { createSvgLine } from '../../canvas/svg';
 import { distanceToPoint } from '../../math/hitTest';
+
+const BADGE_OFFSET = new Vec2(12, -12);
 
 /**
  * Constrains two points to be symmetric with respect to an infinite line (lineP1 to lineP2, axis_x, axis_y) or origin
@@ -93,15 +96,23 @@ export class SymmetryConstraint extends BaseConstraint {
 		if (!p1 || !p2) return null;
 		const s1 = viewport.worldToScreen(p1);
 		const s2 = viewport.worldToScreen(p2);
-		return { s1, s2, b1: new Vec2(s1.x + 12, s1.y - 12), b2: new Vec2(s2.x + 12, s2.y - 12) };
+		// The badges may have moved away from others during the last render.
+		const offsets = viewport.pointBadgeOffsets as Viewport['pointBadgeOffsets'];
+		const badge = (screen: Vec2, key: string) => screen.clone().add(offsets?.get(key) ?? BADGE_OFFSET);
+		return { s1, s2, b1: badge(s1, `${this.id}:1`), b2: badge(s2, `${this.id}:2`) };
 	}
 
 	override render(ctx: ConstraintRenderContext): void {
 		const g = this.getBadgeGeometry(ctx.sketch, ctx.viewport);
 		if (!g) return;
 		if (ctx.isSelected) createSvgLine(g.s1, g.s2, SYMMETRY_CHORD_ATTRS, ctx.targetGroup);
-		ctx.renderBadge(this.id, g.b1, 'symmetry');
-		ctx.renderBadge(this.id, g.b2, 'symmetry');
+		for (const [key, point, badge] of [
+			[`${this.id}:1`, g.s1, g.b1],
+			[`${this.id}:2`, g.s2, g.b2],
+		] as const) {
+			const placed = ctx.renderBadge(this.id, badge, 'symmetry');
+			ctx.viewport.pointBadgeOffsets?.set(key, placed.clone().sub(point));
+		}
 	}
 
 	override distanceTo(screen: any, sketch: any, viewport: any, _thresholdPx?: number): number | null {

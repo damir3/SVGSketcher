@@ -265,6 +265,8 @@ export class DimensionModal {
 
 		window.addEventListener('mousedown', e => {
 			if (this.modalEl.classList.contains('hidden')) return;
+			// A right click on the canvas cancels the edit as Escape does.
+			if (e.button === 2 && e.defaultPrevented) return;
 			if (!this.modalEl.contains(e.target as Node)) {
 				if (performance.now() - this.openedTime > 150) {
 					this.apply();

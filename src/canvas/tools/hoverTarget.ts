@@ -1,5 +1,6 @@
 import type { ToolContext } from './types';
-import { ORIGIN, Vec2 } from '../../math/vector';
+import { ORIGIN, type Vec2 } from '../../math/vector';
+import type { SketchDocument } from '../../model/sketch';
 import { LINE_DISTANCE_PX, POINT_DISTANCE_PX } from '../distances';
 import { findExternalReferenceNear } from '../hitTesting';
 
@@ -16,6 +17,30 @@ export interface FindHoverTargetOptions {
 	pointRadius?: number;
 	/** Include geometry projected from the host, except the support face. */
 	allowExternalReferences?: boolean;
+}
+
+/** Finds the constraint whose visible badge is under the pointer, even if a point's hit area covers it. */
+export function findBadgeAt(
+	svg: SVGSVGElement | undefined,
+	sketch: SketchDocument,
+	screen: Vec2,
+	padding = 0
+): string | null {
+	if (typeof svg?.querySelectorAll !== 'function') return null;
+	for (const badge of Array.from(svg.querySelectorAll<SVGGElement>('.constraint-badge[data-id]'))) {
+		if (badge.style?.display === 'none') continue;
+		const rect = badge.querySelector('rect');
+		if (!rect) continue;
+		const x = parseFloat(rect.getAttribute('x') || '0') - padding;
+		const y = parseFloat(rect.getAttribute('y') || '0') - padding;
+		const width = parseFloat(rect.getAttribute('width') || '18') + 2 * padding;
+		const height = parseFloat(rect.getAttribute('height') || '18') + 2 * padding;
+		if (screen.x < x || screen.x > x + width || screen.y < y || screen.y > y + height) continue;
+		const id = badge.getAttribute('data-id');
+		const constraint = id ? sketch.constraints.get(id) : undefined;
+		if (constraint && !constraint.isInternalConstraint?.(sketch)) return constraint.id;
+	}
+	return null;
 }
 
 export function findHoverTarget(
@@ -52,25 +77,8 @@ export function findHoverTarget(
 	}
 
 	// 2. Proximity check on constraint badges in SVG DOM
-	if (ctx.svg && typeof ctx.svg.querySelectorAll === 'function') {
-		for (const badge of Array.from(ctx.svg.querySelectorAll<SVGGElement>('.constraint-badge[data-id]'))) {
-			if (badge.style?.display === 'none') continue;
-			const rect = badge.querySelector('rect');
-			if (!rect) continue;
-			const pos = new Vec2(parseFloat(rect.getAttribute('x') || '0'), parseFloat(rect.getAttribute('y') || '0'));
-			const bw = parseFloat(rect.getAttribute('width') || '18');
-			const bh = parseFloat(rect.getAttribute('height') || '18');
-			if (screen.x >= pos.x - 3 && screen.x <= pos.x + bw + 3 && screen.y >= pos.y - 3 && screen.y <= pos.y + bh + 3) {
-				const cid = badge.getAttribute('data-id');
-				if (cid && ctx.sketch.constraints.has(cid)) {
-					const c = ctx.sketch.constraints.get(cid);
-					if (c && !c.isInternalConstraint?.(ctx.sketch)) {
-						return { type: 'constraint', id: cid };
-					}
-				}
-			}
-		}
-	}
+	const badgeId = findBadgeAt(ctx.svg, ctx.sketch, screen, 3);
+	if (badgeId) return { type: 'constraint', id: badgeId };
 
 	// 3. Point priority
 	const pt = ctx.findPointNear(screen);

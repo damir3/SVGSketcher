@@ -127,22 +127,13 @@ export function renderConstraintBadge(
 	}
 }
 
-export function renderBadgeOnCircle(
-	targetGroup: SVGElement,
-	constraintId: string,
-	circleId: string,
-	sketch: SketchDocument,
-	viewport: Viewport,
-	label: string,
-	isHighlighted: boolean,
-	visible = true
-): void {
+export function getCircleBadgePosition(sketch: SketchDocument, viewport: Viewport, circleId: string): Vec2 | null {
 	const circle = sketch.circles.get(circleId);
 	const arc = sketch.arcs.get(circleId);
 	const entity = circle ?? arc;
-	if (!entity) return;
+	if (!entity) return null;
 	const center = sketch.points.get(entity.centerId);
-	if (!center) return;
+	if (!center) return null;
 
 	const sc = viewport.worldToScreen(center);
 	const rScreen = entity.radius * viewport.zoom;
@@ -164,5 +155,5 @@ export function renderBadgeOnCircle(
 		}
 	}
 
-	renderConstraintBadge(targetGroup, constraintId, new Vec2(bx, by), label, isHighlighted, visible);
+	return new Vec2(bx, by);
 }

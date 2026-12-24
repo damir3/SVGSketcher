@@ -69,6 +69,8 @@ export interface SketcherOptions {
 	onGridVisibilityChange?: (visible: boolean) => void;
 	/** Adds the Project tool, which picks geometry of the host document. */
 	projectionHost?: ProjectionHost;
+	/** Shown at the end of the header. */
+	version?: string;
 }
 
 function initApp(options: SketcherOptions): void {
@@ -130,6 +132,7 @@ function initApp(options: SketcherOptions): void {
 				<a class="btn-header btn-icon" href="https://github.com/damir3/SVGSketcher" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub">
 					${ICONS.github}
 				</a>
+				${options.version ? `<span class="app-version" title="Version">${options.version}</span>` : ''}
 			</div>
 		</header>
 

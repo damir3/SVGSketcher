@@ -57,7 +57,6 @@ import {
 export * from './tools';
 
 const TOOL_KEY_SHORTCUTS: Readonly<Record<string, ToolType>> = {
-	KeyV: 'select',
 	KeyL: 'line',
 	KeyR: 'rectangle',
 	KeyG: 'polygon',
@@ -65,7 +64,7 @@ const TOOL_KEY_SHORTCUTS: Readonly<Record<string, ToolType>> = {
 	KeyC: 'circle',
 	KeyA: 'arc',
 	KeyE: 'ellipse',
-	KeyS: 'slot',
+	KeyS: 'spline',
 	KeyT: 'trim',
 	KeyB: 'break',
 	KeyM: 'mirror',
@@ -96,6 +95,9 @@ function supportsAuxiliaryLineType(primitive: ISketchPrimitive, type: AuxiliaryL
 		(isRoundCurveLineType(type) && (primitive instanceof SketchArc || primitive instanceof SketchCircle))
 	);
 }
+
+/** How far the pointer may move during a right click before it becomes a pan. */
+const RIGHT_CLICK_SLOP_PX = 4;
 
 export class CanvasInteraction implements SelectInteractionHost {
 	svg: SVGSVGElement;
@@ -152,6 +154,8 @@ export class CanvasInteraction implements SelectInteractionHost {
 
 	// Viewport panning state
 	private isPanning = false;
+	/** Where the right button went down, until the press turns into a pan. */
+	private rightClickStart: Vec2 | null = null;
 	private isSpacePressed = false;
 	private readonly isMac =
 		typeof navigator !== 'undefined' &&
@@ -650,7 +654,7 @@ export class CanvasInteraction implements SelectInteractionHost {
 			this.activeToolInstance?.onMouseLeave?.();
 		});
 
-		// Prevent default context menu for smooth right-click panning
+		// The right button pans on drag and acts as Escape on click.
 		this.svg.addEventListener('contextmenu', e => {
 			e.preventDefault();
 		});
@@ -816,6 +820,9 @@ export class CanvasInteraction implements SelectInteractionHost {
 		// Pan with Middle Click (1), Right Click (2), Pan Tool, or Space/Alt Key
 		if (e.button === 1 || e.button === 2 || this.activeTool === 'pan' || this.isSpacePressed || e.altKey) {
 			this.isPanning = true;
+			this.rightClickStart = e.button === 2 && !(e.buttons & 1) ? screen : null;
+			// Escape goes to the popup that has the focus, so a right click must not take the focus away.
+			if (e.button === 2 && this.getFocusedPopupElement()) e.preventDefault();
 			this.svg.style.cursor = 'grabbing';
 			return;
 		}
@@ -867,6 +874,10 @@ export class CanvasInteraction implements SelectInteractionHost {
 
 		// Pan handling
 		if (this.isPanning) {
+			if (this.rightClickStart) {
+				if (screen.distanceTo(this.rightClickStart) <= RIGHT_CLICK_SLOP_PX) return;
+				this.rightClickStart = null;
+			}
 			this.regionHoverPoint = null;
 			this.renderer.updateRegionHover(null);
 			const dir = new Vec2().subVectors(screen, this.lastMouseScreen);
@@ -942,6 +953,22 @@ export class CanvasInteraction implements SelectInteractionHost {
 		}
 		SelectTool.handleMouseUp(this, e);
 		this.highlightManager?.update(this.activeToolInstance, this.lastMouseScreen);
+
+		const isRightClick = this.rightClickStart !== null && e?.button === 2;
+		this.rightClickStart = null;
+		if (isRightClick) this.sendEscape();
+	}
+
+	private getFocusedPopupElement(): Element | null {
+		const focused = this.svg.ownerDocument?.activeElement;
+		return focused?.closest?.('.tool-popup, .dimension-popup') ? focused : null;
+	}
+
+	/** A right click acts as the Escape key, including in the popup of a tool. */
+	private sendEscape(): void {
+		(this.getFocusedPopupElement() ?? this.svg).dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })
+		);
 	}
 
 	private handleWheel(e: WheelEvent): void {

@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getHighlightedBadgeIds } from '../src/model/selection';
 import { SketchDocument } from '../src/model/sketch';
+import { CanvasInteraction } from '../src/canvas/interaction';
+import { Viewport } from '../src/canvas/viewport';
+import { Vec2 } from '../src/math/vector';
 
 test('badge highlights combine direct and linked selections without selecting the linked constraints', () => {
 	const sketch = new SketchDocument();
@@ -27,4 +30,44 @@ test('badge highlights combine direct and linked selections without selecting th
 	assert.deepEqual(sketch.selection.constraintIds, new Set([onCircle.id]));
 	sketch.clearSelection();
 	assert.deepEqual(getHighlightedBadgeIds(sketch), new Set());
+});
+
+test('a click on a badge under the hit area of a point selects the constraint, and one on the marker the point', () => {
+	const sketch = new SketchDocument();
+	const viewport = new Viewport(800, 600);
+	const a = sketch.addPoint(viewport.screenToWorld({ x: 200, y: 200 }));
+	const b = sketch.addPoint(viewport.screenToWorld({ x: 300, y: 200 }));
+	const horizontal = sketch.addHorizontalConstraint(a.id, b.id)!;
+	const rect = { getAttribute: (name: string) => ({ x: '205', y: '191', width: '18', height: '18' })[name] ?? null };
+	const badge = { style: {}, querySelector: () => rect, getAttribute: () => horizontal.id };
+	const interaction: CanvasInteraction = Object.assign(Object.create(CanvasInteraction.prototype), {
+		sketch,
+		viewport,
+		activeTool: 'select',
+		lastClickPos: new Vec2(),
+		svg: {
+			style: {},
+			getBoundingClientRect: () => ({ left: 0, top: 0 }),
+			classList: { add() {}, remove() {} },
+			querySelectorAll: () => [badge],
+		},
+		renderer: { clearPreviews() {} },
+		highlightManager: { clear() {}, update() {} },
+		render() {},
+	});
+	const pointEl = { getAttribute: (name: string) => (name === 'data-id' ? a.id : 'point') };
+	const press = (clientX: number) => {
+		const target = { closest: (selector: string) => (selector === '[data-id]' ? pointEl : null) };
+		const e = { clientX, clientY: 200, button: 0, target } as unknown as MouseEvent;
+		// Two presses must not count as a double click, however slow the test runs.
+		Object.assign(interaction, { lastClickTime: Infinity });
+		interaction['handleMouseDown'](e);
+		interaction['handleMouseUp'](e);
+	};
+	press(209);
+	assert.deepEqual([...sketch.selection.constraintIds], [horizontal.id]);
+	assert.equal(sketch.selection.pointIds.size, 0);
+	press(205);
+	assert.deepEqual([...sketch.selection.pointIds], [a.id]);
+	assert.equal(sketch.selection.constraintIds.size, 0);
 });

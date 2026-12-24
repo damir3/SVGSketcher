@@ -1,3 +1,6 @@
 import { startSketcher } from './app';
 
-void startSketcher({ svgAction: 'save' });
+/** Set by vite.config.ts from the git history. */
+declare const __APP_VERSION__: string;
+
+void startSketcher({ svgAction: 'save', version: __APP_VERSION__ });

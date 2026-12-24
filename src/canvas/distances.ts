@@ -9,6 +9,8 @@ export const SNAP_EQUAL_RADIUS_DISTANCE_PX = 4;
 export const SNAP_EXTENSION_DISTANCE_PX = 5;
 
 export const POINT_DISTANCE_PX = 10;
+/** Within this distance the pointer is on the drawn marker of a point, not only in its hit area. */
+export const POINT_MARKER_DISTANCE_PX = 6;
 export const LINE_DISTANCE_PX = 8;
 export const LABEL_DISTANCE_PX = 15;
 export const GIZMO_DISTANCE_PX = 20;

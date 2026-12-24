@@ -95,6 +95,13 @@ body {
 	flex-shrink: 0;
 }
 
+.app-version {
+	color: var(--text-secondary);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
 .btn-header {
 	background-color: var(--bg-surface);
 	border: 1px solid var(--border-color);
@@ -667,6 +674,13 @@ body {
 
 #cad-svg:not(.is-dragging) .dimension-item.select-hover text {
 	fill: var(--canvas-primary) !important;
+}
+
+/* The value of a measurement related to the hovered primitive */
+#cad-svg:not(.is-dragging) .dimension-item.linked-hover text {
+	fill: var(--canvas-primary) !important;
+	filter: drop-shadow(0 0 5px color-mix(in srgb, var(--canvas-primary) 50%, transparent))
+		drop-shadow(0 0 5px color-mix(in srgb, var(--canvas-primary) 50%, transparent));
 }
 
 #cad-svg:not(.is-dragging) .constraint-badge.select-hover rect {

@@ -29,7 +29,10 @@ for (const [x, y] of [
 			sketch,
 			viewport,
 			lineBadges,
-			renderBadge: (_id: string, pos: Vec2) => positions.push(pos),
+			renderBadge: (_id: string, pos: Vec2) => {
+				positions.push(pos);
+				return pos;
+			},
 		} as unknown as ConstraintRenderContext;
 		const midpoint = new MidpointConstraint('mid', m.id, b.id, a.id);
 		const onLine = new PointOnLineConstraint('on', m.id, a.id, b.id);

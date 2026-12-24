@@ -27,7 +27,8 @@ export interface ConstraintRenderContext {
 	isSelected: boolean;
 	readonly lineBadges?: LineBadgeLayout;
 
-	renderBadge(id: string, position: Vec2, label: string): void;
+	/** Returns the center of the drawn badge, which moves if another badge already takes `position`. */
+	renderBadge(id: string, position: Vec2, label: string): Vec2;
 	renderBadgeOnSegment(id: string, p1Id: string, p2Id: string, label: string): void;
 	renderBadgeOnCircle(id: string, circleId: string, label: string): void;
 	renderLinearDimensionVisual(opts: LinearDimensionVisualOptions): void;
@@ -194,8 +195,8 @@ export function renderPointBadge(
 	const pos = pointBadgePos(ctx.sketch, ctx.viewport, id, pointId, anchor, ctx.lineBadges);
 	if (!pos) return;
 	const pt = ctx.sketch.points.get(pointId)!;
-	ctx.viewport.pointBadgeOffsets?.set(id, pos.clone().sub(ctx.viewport.worldToScreen(pt)));
-	ctx.renderBadge(id, pos, label);
+	const placed = ctx.renderBadge(id, pos, label);
+	ctx.viewport.pointBadgeOffsets?.set(id, placed.clone().sub(ctx.viewport.worldToScreen(pt)));
 }
 
 export function isConstraintOnlySelected(constraintId: string, sketch: SketchDocument): boolean {

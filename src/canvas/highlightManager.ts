@@ -95,7 +95,10 @@ export class HighlightManager implements IHighlightManager {
 
 		const { sketch } = this.getToolContext();
 		if (type === 'constraint') {
-			if (!elements.some(el => el.classList.contains('constraint-badge') && el.style.display !== 'none')) return;
+			const isVisibleMark = (el: SVGElement) =>
+				el.style.display !== 'none' &&
+				(el.classList.contains('constraint-badge') || el.classList.contains('dimension-item'));
+			if (!elements.some(isVisibleMark)) return;
 			// Resolve the full set of pattern copies only once per hover.
 			if (!this.linkedIds) {
 				const constraint = sketch.constraints.get(id);
@@ -108,16 +111,18 @@ export class HighlightManager implements IHighlightManager {
 		if (!this.linkedIds.size) return;
 
 		// Highlight only the direct links. A related badge is never a new hover target.
-		const selector = type === 'constraint' ? '[data-id]' : '.constraint-badge';
+		// Only the value of a related measurement lights up, not its lines.
+		const selector = type === 'constraint' ? '[data-id]' : '.constraint-badge, .dimension-item';
 		for (const el of Array.from(this.svg.querySelectorAll<SVGElement>(selector))) {
 			if (el.style.display === 'none' || !this.linkedIds.has(el.getAttribute('data-id')!)) continue;
-			el.classList.add('select-hover');
+			const isMeasurement = type !== 'constraint' && el.classList.contains('dimension-item');
+			el.classList.add(isMeasurement ? 'linked-hover' : 'select-hover');
 			this.linkedElements.push(el);
 		}
 	}
 
 	private clearLinkedElements(): void {
-		for (const el of this.linkedElements) el.classList.remove('select-hover');
+		for (const el of this.linkedElements) el.classList.remove('select-hover', 'linked-hover');
 		this.linkedElements = [];
 	}
 

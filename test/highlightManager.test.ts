@@ -33,7 +33,9 @@ function createMockSvgElement(tagName = 'g', attrs: Record<string, string> = {})
 		attributes,
 		classList: {
 			add: (cls: string) => classNames.add(cls),
-			remove: (cls: string) => classNames.delete(cls),
+			remove: (...classes: string[]) => {
+				for (const cls of classes) classNames.delete(cls);
+			},
 			contains: (cls: string) => classNames.has(cls),
 		},
 		getAttribute: (name: string) =>
@@ -49,7 +51,8 @@ function createMockSvgElement(tagName = 'g', attrs: Record<string, string> = {})
 			const res: any[] = [];
 			function collect(node: any) {
 				for (const c of node.children) {
-					if (sel === '.constraint-badge' && c.classList.contains('constraint-badge')) res.push(c);
+					const classes = sel.split(', ').filter(part => part.startsWith('.'));
+					if (classes.some(cls => c.classList.contains(cls.slice(1)))) res.push(c);
 					if (sel === '[data-id]' && c.getAttribute('data-id')) res.push(c);
 					if (sel.startsWith('[data-id="')) {
 						const match = sel.match(/\[data-id="([^"]+)"\]/);
@@ -188,6 +191,55 @@ describe('HighlightManager centralized highlighting', () => {
 		manager.update(tool, new Vec2(70, 64), second.badge);
 		manager.clearCanvasHover();
 		assert.deepEqual(second.highlights(), [false, false, false]);
+	});
+
+	it('highlights the primitives of a hovered measurement', () => {
+		const sketch = new SketchDocument();
+		const center = sketch.addPoint({ x: 50, y: 50 });
+		const circle = sketch.addCircle(center.id, 20);
+		const other = sketch.addPoint({ x: 200, y: 50 });
+		const radius = sketch.addRadiusConstraint(circle.id, 20)!;
+		const root = createMockSvgElement('svg');
+		const append = (id: string, cls: string, type = '') =>
+			root.appendChild(createMockSvgElement('g', { 'data-id': id, 'data-type': type, class: cls }));
+		const dimension = append(radius.id, 'dimension-item', 'constraint');
+		dimension.closest = () => dimension;
+		const circleEl = append(circle.id, 'sketch-entity');
+		const otherEl = append(other.id, 'sketch-point');
+		const ctx = createMockContext(sketch, root);
+		const manager = new HighlightManager(root, () => ctx);
+		const highlighted = () => [dimension, circleEl, otherEl].map(el => el.classList.contains('select-hover'));
+		assert.deepEqual(manager.update(new SelectTool(), new Vec2(120, 120), dimension), {
+			type: 'constraint',
+			id: radius.id,
+		});
+		assert.deepEqual(highlighted(), [true, true, false]);
+		manager.clearCanvasHover();
+		assert.deepEqual(highlighted(), [false, false, false]);
+	});
+
+	it('highlights only the values of measurements related to the hovered primitive', () => {
+		const sketch = new SketchDocument();
+		const circle = sketch.addCircle(sketch.addPoint({ x: 50, y: 50 }).id, 20);
+		const radius = sketch.addRadiusConstraint(circle.id, 20)!;
+		const root = createMockSvgElement('svg');
+		const append = (id: string) =>
+			root.appendChild(createMockSvgElement('g', { 'data-id': id, class: 'dimension-item' }));
+		const related = append(radius.id);
+		const hidden = append(radius.id);
+		hidden.style.display = 'none';
+		const unrelated = append('unrelated');
+		const ctx = createMockContext(sketch, root);
+		const manager = new HighlightManager(root, () => ctx);
+		const tool = new SelectTool();
+		const linked = () => [related, hidden, unrelated].map(el => el.classList.contains('linked-hover'));
+		assert.deepEqual(manager.update(tool, new Vec2(70, 50)), { type: 'circle', id: circle.id });
+		assert.deepEqual(linked(), [true, false, false]);
+		assert.equal(related.classList.contains('select-hover'), false);
+		manager.refresh(tool);
+		assert.deepEqual(linked(), [true, false, false]);
+		manager.clearCanvasHover();
+		assert.deepEqual(linked(), [false, false, false]);
 	});
 
 	it('highlights all visible badges of the hovered line without highlighting the other linked line', () => {
