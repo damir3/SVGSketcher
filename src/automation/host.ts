@@ -2,7 +2,25 @@ import type { SvgExportDimensions } from '../model/io/svgIO';
 import type { ViewportState } from '../model/types';
 import type { SketchDocument } from '../model/sketch';
 import type { SketchRevision } from '../model/sketchRevision';
-import type { Screenshot, ScreenshotOptions } from './protocol';
+import type { ImageFile, Screenshot, ScreenshotOptions } from './protocol';
+
+/** A sketch to draw in place of the open one: what an edit would make of it. */
+export interface Draft {
+	sketch: SketchDocument;
+	/** Curves, texts and constraints to point out. */
+	changed: readonly string[];
+	/** Curves of the open sketch that the draft no longer has. */
+	removed: readonly string[];
+}
+
+/** A picture that is ready to be shown. */
+export interface LoadedImage {
+	objectUrl: string;
+	naturalWidth: number;
+	naturalHeight: number;
+	/** Frees it when the sketch does not take it. */
+	discard(): void;
+}
 
 /** What the commands need of the application. It keeps them free of the page, so that tests can run them. */
 export interface AutomationHost {
@@ -25,5 +43,6 @@ export interface AutomationHost {
 	viewportState(): ViewportState | undefined;
 	/** Only a page can measure the texts of dimensions and draw pictures, so these are left out without one. */
 	exportDimensions?(strokeWidth?: number): SvgExportDimensions | undefined;
-	screenshot?(options: ScreenshotOptions): Promise<Screenshot>;
+	screenshot?(options: ScreenshotOptions, draft?: Draft): Promise<Screenshot>;
+	loadImage?(file: ImageFile): Promise<LoadedImage>;
 }

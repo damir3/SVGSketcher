@@ -1,5 +1,6 @@
 import type { CircleDistanceMode } from '../math/circleDistance';
 import type { PreparedCopy } from './copyGeometry';
+import { canBeNamed, findByName, passName, renameEntity, restoreNames, serializeNames } from './entityNames';
 import type { SketchImage } from './image';
 import { dropImpliedConstraints } from './impliedConstraints';
 import type { NumericalSolver, ParamManager } from '../solver/solver';
@@ -256,6 +257,8 @@ export class SketchDocument {
 	onExternalReferencesChange?: () => void;
 	constraints = new Map<string, IConstraint>();
 	parameters = new Map<string, SketchParameter>();
+	/** Names that the user or an agent gave, by ID. A name may be left here after its owner is gone: read them with getName. */
+	readonly names = new Map<string, string>();
 
 	selection: SelectionState = {
 		pointIds: new Set(),
@@ -374,7 +377,8 @@ export class SketchDocument {
 			this.texts.has(id) ||
 			this.images.has(id) ||
 			this.externalReferences.has(id) ||
-			this.constraints.has(id);
+			this.constraints.has(id) ||
+			findByName(this, id) !== undefined;
 
 		let next = (this.counters.get(prefix) ?? 0) + 1;
 		while (isTaken(`${prefix}-${next}`)) {
@@ -522,6 +526,7 @@ export class SketchDocument {
 
 	takeSnapshot(): SketchSnapshot {
 		this.solverCoordinator.refreshReferenceDimensions();
+		const names = serializeNames(this);
 		return {
 			points: [...this.points.values()].map(point => serializePrimitive(point)),
 			lines: [...this.lines.values()].map(line => serializePrimitive(line)),
@@ -537,6 +542,7 @@ export class SketchDocument {
 			}),
 			constraints: Array.from(this.constraints.values()).map(c => serializeConstraint(c)),
 			parameters: Array.from(this.parameters.values()).map(p => ({ ...p })),
+			...(names.length && { names }),
 			idCounter: this.idCounter,
 		};
 	}
@@ -568,6 +574,8 @@ export class SketchDocument {
 				this.constraints.set(c.id, c);
 			}
 		}
+
+		restoreNames(this, snapshot.names);
 
 		this.counters.clear();
 		const idMaps: Array<Map<string, unknown>> = [
@@ -1659,6 +1667,28 @@ export class SketchDocument {
 		return evaluateSketchExpression(this, expr);
 	}
 
+	getName(id: string): string | undefined {
+		return this.names.has(id) && canBeNamed(this, id) ? this.names.get(id) : undefined;
+	}
+
+	/** The name of something, or its ID when it has none. */
+	displayName(id: string): string {
+		return this.getName(id) ?? id;
+	}
+
+	/** The ID of what has this name. */
+	findByName(name: string): string | undefined {
+		return findByName(this, name);
+	}
+
+	renameEntity(id: string, name: string): { success: boolean; error?: string } {
+		return renameEntity(this, id, name);
+	}
+
+	passName(from: string, to: string | undefined): void {
+		passName(this, from, to);
+	}
+
 	getParameter(name: string): SketchParameter | undefined {
 		return this.parameters.get(name);
 	}
@@ -1845,6 +1875,7 @@ export class SketchDocument {
 		this.externalReferences.clear();
 		this.constraints.clear();
 		this.parameters.clear();
+		this.names.clear();
 		clearSelectionSets(this);
 		this.counters.clear();
 		this.onExternalReferencesChange?.();
@@ -1927,8 +1958,9 @@ export class SketchDocument {
 		return importSketchFromDXF(this, content);
 	}
 
-	getBoundingBox(): AABB | null {
-		return getBoundingBox(this);
+	/** Images lie under the drawing, and are no part of its size. */
+	getBoundingBox(withImages = true): AABB | null {
+		return getBoundingBox(this, withImages);
 	}
 
 	getSelectionBoundingBox(): AABB | null {

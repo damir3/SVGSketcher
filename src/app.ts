@@ -891,6 +891,12 @@ function initApp(options: SketcherOptions): void {
 			}
 		}
 
+		if (e.code === 'F2' && !busyReason()) {
+			e.preventDefault();
+			sidebar.editName();
+			return;
+		}
+
 		if (e.code === 'KeyZ') {
 			if (!isCtrlOrCmd) {
 				fitToView();

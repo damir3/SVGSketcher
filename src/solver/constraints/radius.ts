@@ -1,7 +1,12 @@
 import { measure } from '../../math/measurement';
 import type { ReferenceMeasurement } from '../../kernel/inspectionTypes';
 import { DIMENSION_EXTERNAL_ARROW_TAIL_PX } from '../../canvas/distances';
-import { distanceToArcDimensionExtension, formatDimensionValue } from '../../canvas/dimensionGeometry';
+import {
+	type DimensionFootprint,
+	distanceToArcDimensionExtension,
+	formatDimensionValue,
+	labelFootprint,
+} from '../../canvas/dimensionGeometry';
 import type { JacobianEntry } from '../types';
 import { BaseConstraint } from './base';
 import type { ConstraintRenderContext } from './renderContext';
@@ -124,11 +129,8 @@ export class RadiusConstraint extends BaseConstraint {
 		const isDiameter = this.displayMode === 'diameter';
 		const num = isDiameter ? this.targetRadius * 2 : this.targetRadius;
 		const numStr = formatDimensionValue(num);
-		const prefix = this.expression ? 'fx: ' : '';
-		const text = this.isReference
-			? `(${isDiameter ? 'Ø' : 'R'}${numStr})`
-			: `${prefix}${isDiameter ? 'Ø' : 'R'}${numStr}`;
-		const labelSize = new Vec2(text.length * 8 + 14, LABEL_HEIGHT);
+		const text = this.captioned(`${isDiameter ? 'Ø' : 'R'}${numStr}`);
+		const labelSize = new Vec2(Math.max(text.length, this.caption?.below?.length ?? 0) * 8 + 14, LABEL_HEIGHT);
 
 		let offset =
 			targetDistance === undefined
@@ -170,6 +172,29 @@ export class RadiusConstraint extends BaseConstraint {
 			labelCenter,
 			textAngle,
 			labelSize,
+		};
+	}
+
+	getFootprint(sketch: SketchDocument, viewport: Viewport): DimensionFootprint | null {
+		const layout = this.getLayout(sketch, viewport);
+		if (!layout) return null;
+		const { screenCenter, start, edge, anchor, dir, isInside, labelCenter, labelSize, textAngle, arcExtension } =
+			layout;
+		const lines: Array<[Vec2, Vec2]> = [];
+		if (!layout.isArc || isInside || layout.isDiameter) lines.push([start, edge]);
+		if (layout.diameterArrowsOutside) {
+			const tail = dir.clone().multiplyScalar(DIMENSION_EXTERNAL_ARROW_TAIL_PX);
+			lines.push([start.clone().sub(tail), start], [edge, edge.clone().add(tail)]);
+		}
+		if (!isInside) lines.push([edge, anchor], [anchor, this.getShelfEnd(anchor, dir, labelSize)]);
+		return {
+			moves: 'around',
+			anchor,
+			center: screenCenter,
+			radius: layout.screenRadius,
+			lines,
+			extensions: arcExtension ? [[arcExtension.from, arcExtension.to]] : [],
+			label: labelFootprint(labelCenter, isInside ? textAngle : 0, layout.text, this.caption?.below, labelSize.x),
 		};
 	}
 
@@ -265,6 +290,7 @@ export class RadiusConstraint extends BaseConstraint {
 		if (isInside) {
 			renderDimensionLabel(g, labelCenter, text, color, 'linear', {
 				angleDeg: (textAngle * 180) / Math.PI,
+				below: this.caption?.below,
 			});
 		} else {
 			// 2. Leader line extending to anchor (when outside)
@@ -283,7 +309,7 @@ export class RadiusConstraint extends BaseConstraint {
 			);
 
 			// 4. Dimension text placed above the shelf without background fill
-			renderDimensionLabel(g, labelCenter, text, color, 'linear');
+			renderDimensionLabel(g, labelCenter, text, color, 'linear', { below: this.caption?.below });
 		}
 	}
 

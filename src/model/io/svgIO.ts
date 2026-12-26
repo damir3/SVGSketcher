@@ -1,3 +1,4 @@
+import { centerStrokes } from '../centerLines';
 import { AABB, getCurveBoundingBox } from '../../math/aabb';
 import { DEFAULT_ZOOM } from '../../constants';
 import { getImageBounds, isValidImage } from '../image';
@@ -880,6 +881,17 @@ export function exportSketchToSVG(
 				}
 			}
 		}
+	}
+
+	for (const [from, to] of includeEngineeringLines ? centerStrokes(sketch) : []) {
+		const [p1, p2] = [new Vec2(from.x, -from.y), new Vec2(to.x, -to.y)];
+		addSvgBounds(p1);
+		addSvgBounds(p2);
+		pushLineShape(
+			'centerline',
+			width =>
+				`<line x1="${p1.x.toFixed(2)}" y1="${p1.y.toFixed(2)}" x2="${p2.x.toFixed(2)}" y2="${p2.y.toFixed(2)}"${solidStroke} stroke-width="${width}" stroke-linecap="round" />`
+		);
 	}
 
 	for (const circ of sketch.circles.values()) {

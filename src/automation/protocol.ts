@@ -59,7 +59,7 @@ export type SketchValue = number | string;
 /** Where a point is, or the name or ID of one that is there already, such as `base.start`. */
 export type SketchPlace = [SketchValue, SketchValue] | string;
 
-/** Curves to draw. `as` names them for the constraints and the report. */
+/** Curves to draw. `as` names them in the sketch, for later edits too. */
 export type SketchCurveCommand = { as?: string; construction?: boolean } & (
 	| { point: SketchPlace }
 	| { line: { from: SketchPlace; to: SketchPlace } }
@@ -83,7 +83,27 @@ export type SketchCurveCommand = { as?: string; construction?: boolean } & (
 	  }
 	| { ellipse: { center: SketchPlace; radii: [SketchValue, SketchValue]; angle?: number } }
 	| { spline: { points: SketchPlace[]; closed?: boolean } }
+	| { text: SketchTextCommand }
 );
+
+export const textAligns = ['left', 'center', 'right'] as const;
+export const textVerticals = ['top', 'middle', 'bottom'] as const;
+
+export interface TextStyle {
+	/** Of the letters, in millimeters. */
+	height?: number;
+	align?: (typeof textAligns)[number];
+	bold?: boolean;
+	italic?: boolean;
+	font?: string;
+}
+
+/** A text at a place, or along a curve. */
+export type SketchTextCommand = { text: string } & TextStyle &
+	(
+		| { at: Coordinates; vertical?: (typeof textVerticals)[number]; angle?: number }
+		| { on: string; side?: 'above' | 'below' }
+	);
 
 /** One relation by its name, with what it holds between: `{ distance: ['a.start', 'b'], expression: 'width' }`. */
 export type SketchConstraintCommand = { as?: string; expression?: SketchValue } & Record<string, unknown>;
@@ -106,11 +126,71 @@ export interface PatternDirection {
 	symmetric?: boolean;
 }
 
+/** The server reads the file, as a page cannot. */
+export interface ImageFile {
+	name: string;
+	/** In base64. */
+	data: string;
+}
+
+/** A place in an image, in pixels from its top left corner, and where in the drawing it belongs. */
+export interface ImageMatch {
+	pixel: Coordinates;
+	at: Coordinates;
+}
+
+/** Where an image is and how large: by two places in it, or by its middle and its width. */
+export interface ImagePlacement {
+	match?: [ImageMatch, ImageMatch];
+	/** The width and height of the image as the agent saw it, when that was not its full size. */
+	pixelsOf?: Coordinates;
+	at?: Coordinates;
+	width?: number;
+	angle?: number;
+	/** From 0 to 1. */
+	opacity?: number;
+}
+
 export type SketchOperation =
 	/** Draws the curves, then adds the constraints. */
 	| { op: 'draw'; geometry?: SketchCurveCommand[]; constraints?: SketchConstraintCommand[] }
 	| { op: 'set_dimension'; id: string; expression: SketchValue }
-	/** Curves, points and constraints. */
+	/** Puts the label of a dimension at a place, and its line along with it. */
+	| { op: 'place_dimension'; id: string; at: Coordinates }
+	/** Writes something around the value of a dimension. An empty text takes it away. */
+	| { op: 'label_dimension'; id: string; before?: string; after?: string; below?: string }
+	/** A note with an arrow to a point or a curve. Without a place, it finds one. */
+	| { op: 'add_leader'; to: string; text: string; below?: string; touch?: Coordinates; at?: Coordinates; as?: string }
+	/** Crosses at the centers of circles, arcs and ellipses, or at points. */
+	| {
+			op: 'add_center_marks';
+			ids: string[];
+			/** The center of a ring of holes, or a curve around it: the crosses turn towards it. */
+			around?: string;
+			/** How far the lines go past the curve. */
+			extend?: number;
+			as?: string;
+	  }
+	/** An axis through two centers, or midway between two lines. */
+	| { op: 'add_centerline'; between: [string, string]; extend?: number; as?: string }
+	/** Changes a text, or the text of a leader. */
+	| ({
+			op: 'set_text';
+			id: string;
+			text?: string;
+			/** Leaders only. */
+			below?: string;
+			vertical?: (typeof textVerticals)[number];
+	  } & TextStyle)
+	/** Puts a picture under the drawing. */
+	| ({ op: 'place_image'; file: ImageFile } & ImagePlacement)
+	/** Changes an image. A file takes the place of the one it shows, or links one that is missing. */
+	| ({ op: 'set_image'; id: string; file?: ImageFile } & ImagePlacement)
+	/** Finds places for the dimensions, all of them when ids are left out, clear of the curves and of each other. */
+	| { op: 'arrange_dimensions'; ids?: string[] }
+	/** Another name for something. A shape takes its parts along. Without a new name, the old one goes. */
+	| { op: 'rename'; id: string; to?: string }
+	/** Curves, points, constraints, texts and images. */
 	| { op: 'remove'; ids: string[] }
 	/** Removes the part around a place, up to the curves that cross it. */
 	| { op: 'trim'; curve: string; at: Coordinates; as?: string }
@@ -181,6 +261,16 @@ export type SketchOperation =
 export const operationNames = [
 	'draw',
 	'set_dimension',
+	'place_dimension',
+	'arrange_dimensions',
+	'label_dimension',
+	'add_leader',
+	'add_center_marks',
+	'add_centerline',
+	'set_text',
+	'place_image',
+	'set_image',
+	'rename',
 	'remove',
 	'trim',
 	'break',
@@ -207,6 +297,8 @@ export interface SketchEdit {
 	operations: SketchOperation[];
 	/** Try the edit and report what it would do. */
 	dryRun?: boolean;
+	/** With dryRun: also draw what would come of it. */
+	picture?: PreviewOptions;
 }
 
 export const sketchSections = ['parameters', 'curves', 'dimensions', 'constraints', 'regions'] as const;
@@ -215,11 +307,11 @@ export type SketchSection = (typeof sketchSections)[number];
 export interface SketchQuery {
 	/** All sections when left out. */
 	include?: SketchSection[];
-	/** Only these curves and points, and the constraints between them. */
+	/** Only these curves and points by ID or name, and the constraints between them. */
 	ids?: string[];
 }
 
-/** A curve or a point by its ID, a point by its place, or the closed area around a place. */
+/** A curve or a point by its ID or name, a point by its place, or the closed area around a place. */
 export type MeasureTarget = string | Coordinates | { region: Coordinates };
 
 export interface HistoryRequest {
@@ -239,6 +331,14 @@ export interface ScreenshotOptions {
 	dimensions: boolean;
 	constraints: boolean;
 	grid: boolean;
+	/** The images under the drawing. */
+	images: boolean;
+}
+
+/** A picture of an edit that is only tried. */
+export interface PreviewOptions extends ScreenshotOptions {
+	/** Show what is new or moved in the color of a selection, and the curves that go away in red. */
+	highlight: boolean;
 }
 
 export interface Screenshot {
@@ -282,8 +382,10 @@ export interface AgentCommands {
 	status: { params: undefined; result: AgentStatus };
 	sketch: { params: SketchQuery; result: Report };
 	measure: { params: { targets: MeasureTarget[] }; result: Report };
+	/** Points and ends closer than near should perhaps meet. In millimeters; it goes by the size of the drawing when left out. */
+	check: { params: { near?: number }; result: Report };
 	describeCommands: { params: undefined; result: Report };
-	edit: { params: SketchEdit; result: Report };
+	edit: { params: SketchEdit; result: Report & { picture?: Screenshot } };
 	history: { params: HistoryRequest; result: Report };
 	newSketch: { params: undefined; result: Report };
 	openFile: { params: FileToOpen; result: Report };

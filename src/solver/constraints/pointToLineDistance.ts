@@ -9,8 +9,10 @@ import type { ConstraintRenderContext } from './renderContext';
 import { ConstraintPanel } from '../../ui/panels/constraints/constraintPanel';
 import {
 	computePointToLineDimensionGeometry,
+	type DimensionFootprint,
 	distanceToLinearDimensionVisual,
 	formatDimensionValue,
+	linearDimensionFootprint,
 } from '../../canvas/dimensionGeometry';
 
 /**
@@ -224,15 +226,31 @@ export class PointToLineDistanceConstraint extends BaseConstraint {
 		ctx.renderLinearDimensionVisual({
 			d1: visual.d1,
 			d2: visual.d2,
-			label: this.isReference
-				? `(${formatDimensionValue(this.targetDistance)})`
-				: (this.expression ? 'fx: ' : '') + formatDimensionValue(this.targetDistance),
+			label: this.dimensionText(),
+			below: this.caption?.below,
 			extensionLines: visual.extensionLines,
 			parent: ctx.targetGroup,
 			isSelected: ctx.isSelected,
 			constraintId: this.id,
 			labelPosition: this.labelPosition,
 		});
+	}
+
+	private dimensionText(): string {
+		return this.captioned(formatDimensionValue(this.targetDistance));
+	}
+
+	getFootprint(sketch: SketchDocument, viewport: Viewport): DimensionFootprint | null {
+		const visual = this.resolveDimensionVisual(sketch, viewport);
+		return (
+			visual &&
+			linearDimensionFootprint({
+				...visual,
+				label: this.dimensionText(),
+				below: this.caption?.below,
+				labelPosition: this.labelPosition,
+			})
+		);
 	}
 
 	override distanceTo(screen: any, sketch: any, viewport: any, _thresholdPx?: number): number | null {

@@ -97,7 +97,7 @@ export class HighlightManager implements IHighlightManager {
 		if (type === 'constraint') {
 			const isVisibleMark = (el: SVGElement) =>
 				el.style.display !== 'none' &&
-				(el.classList.contains('constraint-badge') || el.classList.contains('dimension-item'));
+				['constraint-badge', 'dimension-item', 'center-line-item'].some(name => el.classList.contains(name));
 			if (!elements.some(isVisibleMark)) return;
 			// Resolve the full set of pattern copies only once per hover.
 			if (!this.linkedIds) {

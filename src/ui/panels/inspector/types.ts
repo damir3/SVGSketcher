@@ -13,6 +13,8 @@ export interface InspectorContext {
 	requestRender?: () => void;
 	withoutSidebarRender?: (fn: () => void) => void;
 	getIcon?: (name: string) => string;
+	/** The name of the inspected primitive for the title of its card. */
+	nameTitle?: { render(): string; bind(container: HTMLElement): void };
 }
 
 export interface ISidebarPanel {

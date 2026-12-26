@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createCommands } from '../src/automation/commands';
 import { commandGuide } from '../src/automation/guide';
-import type { AutomationHost } from '../src/automation/host';
-import { AgentError } from '../src/automation/protocol';
+import type { AutomationHost, Draft } from '../src/automation/host';
+import { AgentError, type ScreenshotOptions } from '../src/automation/protocol';
 import { SketchDocument } from '../src/model/sketch';
 import { SketchRevision } from '../src/model/sketchRevision';
 
@@ -11,6 +11,7 @@ function setup(options: { busy?: () => string | undefined; agree?: boolean; alon
 	const sketch = new SketchDocument();
 	const revision = new SketchRevision(sketch);
 	const questions: string[] = [];
+	const pictures: { asked: ScreenshotOptions; draft?: Draft }[] = [];
 	let name = 'Untitled Sketch';
 	const host: AutomationHost = {
 		sketch,
@@ -43,13 +44,16 @@ function setup(options: { busy?: () => string | undefined; agree?: boolean; alon
 						return options.agree ?? false;
 					},
 					exportDimensions: () => undefined,
-					screenshot: async () => ({ data: '', width: 1, height: 1 }),
+					screenshot: async (asked, draft) => {
+						pictures.push({ asked, draft });
+						return { data: '', width: 1, height: 1 };
+					},
 				}),
 	};
 	const run = createCommands(host);
 	const edit = (operations: unknown[], more: object = {}) =>
 		run('edit', { expectedVersion: revision.version, label: 'Test edit', operations, ...more }) as Promise<any>;
-	return { sketch, revision, run: run as (command: string, params?: unknown) => Promise<any>, edit, questions };
+	return { sketch, revision, run: run as (command: string, params?: unknown) => Promise<any>, edit, questions, pictures };
 }
 
 const refuses = (code: string, message?: RegExp) => (error: unknown) => {
@@ -129,6 +133,40 @@ describe('agent edits', () => {
 		assert.equal(answer.version, version);
 		assert.equal(revision.version, version);
 		assert.equal(sketch.circles.size, 0);
+	});
+
+	it('draws an edit that it only tries, and tells what changes', async () => {
+		const { sketch, revision, edit, pictures } = setup();
+		const [keep, cut] = [
+			{ as: 'keep', circle: { center: [0, 0], radius: '3' } },
+			{ as: 'cut', circle: { center: [20, 0], radius: 3 } },
+		];
+		const { names } = await edit([{ op: 'draw', geometry: [keep, cut] }]);
+		const { version } = revision;
+		const operations = [
+			{ op: 'remove', ids: [names.cut] },
+			{ op: 'draw', geometry: [{ as: 'line', line: { from: [0, 10], to: [9, 10] } }] },
+		];
+		const answer = await edit(operations, { dryRun: true, picture: true });
+		assert.deepEqual(answer.picture, { data: '', width: 1, height: 1 });
+		const [{ asked, draft }] = pictures;
+		const usual = { view: 'fit', maxSize: 1024, dimensions: true, constraints: false, grid: false, images: true };
+		assert.deepEqual(asked, usual);
+		assert.deepEqual(draft?.changed, [answer.names.line]);
+		assert.deepEqual(draft?.removed, [names.cut]);
+		assert.deepEqual([draft?.sketch.circles.size, draft?.sketch.lines.size], [1, 1]);
+		assert.deepEqual([sketch.circles.size, sketch.lines.size, revision.version], [2, 0, version]);
+
+		await edit(operations, { dryRun: true, picture: { highlight: false, maxSize: 300 } });
+		assert.deepEqual(pictures[1].asked, { ...usual, maxSize: 300 });
+		assert.deepEqual([pictures[1].draft?.changed, pictures[1].draft?.removed], [[], []]);
+
+		await assert.rejects(edit(operations, { picture: true }), refuses('invalid_request', /dryRun/));
+		await assert.rejects(edit(operations, { dryRun: true, picture: { size: 3 } }), refuses('invalid_request', /size/));
+		assert.equal((await edit(operations, { dryRun: true, picture: false })).picture, undefined);
+		assert.equal(pictures.length, 2);
+		const alone = setup({ alone: true });
+		await assert.rejects(alone.edit([operations[1]], { dryRun: true, picture: true }), refuses('unavailable'));
 	});
 
 	it('refuses an edit of a sketch that the agent has not read', async () => {

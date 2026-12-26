@@ -1,3 +1,4 @@
+import type { DimensionFootprint } from '../canvas/dimensionGeometry';
 import type { ReferenceMeasurement } from '../kernel/inspectionTypes';
 import type { Vec2 } from '../math/vector';
 import type { SketchDocument } from '../model/sketch';
@@ -33,7 +34,17 @@ export type ConstraintType =
 	| 'symmetry'
 	| 'circular_pattern'
 	| 'rectangular_pattern'
-	| 'offset';
+	| 'offset'
+	| 'leader'
+	| 'center_mark'
+	| 'centerline';
+
+/** What a dimension says around its value: before and after it, and in a second line. */
+export interface DimensionCaption {
+	before?: string;
+	after?: string;
+	below?: string;
+}
 
 export interface ParamRef {
 	id: string;
@@ -76,6 +87,7 @@ export interface IConstraint extends IInspectable {
 	updateReferenceValue?(paramMap: Map<string, number>, sketch?: SketchDocument, measured?: number): void;
 	value?: number;
 	expression?: string;
+	caption?: DimensionCaption;
 	entityIds: string[];
 
 	getEquationsCount(): number;
@@ -85,6 +97,8 @@ export interface IConstraint extends IInspectable {
 	isSatisfied?(paramMap: Map<string, number>): boolean;
 	/** Move a dimension label using a canvas position in screen pixels. */
 	moveLabelTo?(screen: Vec2, sketch: SketchDocument, viewport: Viewport): void;
+	/** What the dimension takes up on the screen. */
+	getFootprint?(sketch: SketchDocument, viewport: Viewport): DimensionFootprint | null;
 	/** Screen position for opening the dimension editor on this constraint. */
 	getLabelScreenPos?(sketch: SketchDocument, viewport: Viewport): Vec2 | null;
 	/** Whether this constraint is an internal structural helper not selectable by the user. */

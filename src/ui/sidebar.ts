@@ -15,6 +15,7 @@ import {
 	RectangularPatternConstraint,
 } from '../solver/constraints';
 import { ICONS } from './icons';
+import { bindNameTitle, editName, renderNameTitle } from './panels/inspector/nameTitle';
 import type { IInspectable, InspectorContext } from './panels/inspector/types';
 import type { IConstraint } from '../solver/types';
 import type { ConfirmConstraintDelete } from './delete-constraint-dialog';
@@ -48,6 +49,9 @@ const CONSTRAINT_ICON_MAP: Record<string, string> = {
 	circular_pattern: ICONS.circular_pattern,
 	rectangular_pattern: ICONS.rectangular_pattern,
 	offset: ICONS.offsetOneSide,
+	leader: ICONS.dimension,
+	center_mark: ICONS.centerline,
+	centerline: ICONS.centerline,
 };
 
 export class Sidebar {
@@ -198,6 +202,11 @@ export class Sidebar {
 		return this.interaction?.activeToolInstance?.sidebarPanel?.render() ?? '';
 	}
 
+	/** Opens the field for the name of the selected primitive, if a single one is selected. */
+	editName(): void {
+		editName(this.container);
+	}
+
 	private renderInspector(handlePointIds: Set<string>): string {
 		const activeTool = this.interaction?.activeTool;
 		if (activeTool === 'text' || activeTool === 'image') {
@@ -212,7 +221,7 @@ export class Sidebar {
 			if (activeTool === 'transform') return '';
 			const entity = this.getSelectedInspectableEntity();
 			if (!entity?.sidebarPanel) return '';
-			return entity.sidebarPanel.render(this.createInspectorContext());
+			return entity.sidebarPanel.render(this.createInspectorContext(entity.id));
 		}
 
 		return this.renderMultiSelectionInspector(handlePointIds);
@@ -291,8 +300,8 @@ export class Sidebar {
 		`;
 	}
 
-	private createInspectorContext(): InspectorContext {
-		return {
+	private createInspectorContext(inspectedId?: string): InspectorContext {
+		const context: InspectorContext = {
 			sketch: this.sketch,
 			renderConstraintsSublist: (constraints, label, entityIds) =>
 				this.renderConstraintsSublist(constraints, label, entityIds),
@@ -322,15 +331,22 @@ export class Sidebar {
 			},
 			getIcon: (name: string) => ICONS[name] ?? '',
 		};
+		if (inspectedId !== undefined) {
+			context.nameTitle = {
+				render: () => renderNameTitle(this.sketch, inspectedId),
+				bind: container => bindNameTitle(container, context, inspectedId),
+			};
+		}
+		return context;
 	}
 
-	private getSelectedInspectableEntity(): IInspectable | null {
+	private getSelectedInspectableEntity(): (IInspectable & { id: string }) | null {
 		if (getSelectionCount(this.sketch) !== 1) {
 			return null;
 		}
 
 		const sel = this.sketch.selection;
-		const sources: Array<[Set<string>, Map<string, IInspectable>, ReadonlySet<string>?]> = [
+		const sources: Array<[Set<string>, Map<string, IInspectable & { id: string }>, ReadonlySet<string>?]> = [
 			[sel.pointIds, this.sketch.points, new Set(['origin'])],
 			[sel.lineIds, this.sketch.lines, new Set(['axis_x', 'axis_y'])],
 			[sel.circleIds, this.sketch.circles],
@@ -425,7 +441,7 @@ export class Sidebar {
 			<div class="tree-item ${isSelected ? 'selected' : ''}" data-type="${type}" data-id="${id}">
 				<div class="tree-item-info">
 					<span class="tree-icon">${icon}</span>
-					<span class="tree-name">${id}</span>
+					<span class="tree-name" title="${id}">${this.sketch.displayName(id)}</span>
 					<span class="tree-meta">${meta}</span>
 				</div>
 				${showDelete ? `<button class="tree-delete-btn" data-delete-id="${id}" title="Delete">${ICONS.delete}</button>` : ''}
@@ -600,7 +616,7 @@ export class Sidebar {
 							ent => `
 						<button type="button" class="constraint-entity-chip" data-entity-id="${ent.id}" data-entity-type="${ent.type}" title="Switch to ${ent.id}">
 							<span class="chip-icon">${this.getPrimitiveIcon(ent.type, ent.id)}</span>
-							<span>${ent.id}</span>
+							<span>${this.sketch.displayName(ent.id)}</span>
 						</button>
 					`
 						)
@@ -611,7 +627,7 @@ export class Sidebar {
 			<div class="tree-item constraint-item ${isSelected ? 'selected' : ''}" data-type="constraint" data-id="${c.id}">
 				<div class="tree-item-info">
 					<span class="tree-icon">${c instanceof CircularPatternConstraint && c.isReadOnly ? ICONS.polygon : this.getConstraintIcon(c.type)}</span>
-					<span class="tree-name">${name}</span>
+					<span class="tree-name" title="${name}">${this.sketch.getName(c.id) ?? name}</span>
 					${valBadge}
 					${linkedEntitiesHtml}
 				</div>
@@ -781,8 +797,7 @@ export class Sidebar {
 			this.interaction?.activeTool !== 'image'
 		) {
 			const entity = this.getSelectedInspectableEntity();
-			const ctx = this.createInspectorContext();
-			entity?.sidebarPanel?.bindEvents(this.container, ctx);
+			entity?.sidebarPanel?.bindEvents(this.container, this.createInspectorContext(entity.id));
 		}
 	}
 

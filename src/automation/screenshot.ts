@@ -1,10 +1,13 @@
 import { SVGRenderer } from '../canvas/renderer';
-import { SVG_NS } from '../canvas/styles';
+import { COLORS, SVG_NS } from '../canvas/styles';
 import { Viewport } from '../canvas/viewport';
 import { AABB } from '../math/aabb';
+import { ORIGIN } from '../math/vector';
+import { getCurveBounds, selectEntities, type SelectableEntityType } from '../model/selection';
 import type { SketchDocument } from '../model/sketch';
 import { getTheme } from '../theme/themeController';
 import { resolveCanvasColorVariables } from '../theme/themes';
+import type { Draft } from './host';
 import { AgentError, type Screenshot, type ScreenshotOptions } from './protocol';
 
 /** Around the sketch, for its dimensions. In pixels. */
@@ -62,12 +65,28 @@ function loadImage(source: string): Promise<HTMLImageElement> {
 	});
 }
 
-/** Draws the sketch apart from the canvas, so that the view of the user stays as it is. */
+/** Points out what changed as if it were selected. A selected pattern would show its handles, so its copies do. */
+function selectChanged({ sketch, changed }: Draft): void {
+	const items = changed.flatMap((id): { id: string; type: SelectableEntityType }[] => {
+		if (sketch.texts.has(id)) return [{ id, type: 'text' }];
+		const constraint = sketch.constraints.get(id);
+		if (constraint) return constraint.type.endsWith('_pattern') ? [] : [{ id, type: 'constraint' }];
+		const type = sketch.getPrimitive(id)?.type;
+		return type ? [{ id, type }] : [];
+	});
+	selectEntities(sketch, items);
+}
+
+/** Draws the sketch, or what an edit would make of it, apart from the canvas, so that the view of the user stays as it is. */
 export async function takeScreenshot(
-	sketch: SketchDocument,
+	open: SketchDocument,
 	current: Viewport,
-	{ view, area, maxSize, dimensions, constraints, grid }: ScreenshotOptions
+	{ view, area, maxSize, dimensions, constraints, grid, images }: ScreenshotOptions,
+	draft?: Draft
 ): Promise<Screenshot> {
+	const sketch = draft?.sketch ?? open;
+	const removed = (draft?.removed ?? []).flatMap(id => (open.hasOwnPrimitive(id) ? [open.getPrimitive(id)!] : []));
+	if (draft) selectChanged(draft);
 	const svg = document.createElementNS(SVG_NS, 'svg');
 	// Labels are placed by their size, which only an element of the page has.
 	svg.style.cssText = 'position: fixed; left: -10000px; top: 0; pointer-events: none;';
@@ -87,7 +106,9 @@ export async function takeScreenshot(
 			Object.assign(shown, { panX, panY, zoom });
 			scale = maxSize / Math.max(shown.width, shown.height);
 		} else {
-			const bounds = sketch.getBoundingBox() ?? emptySketch;
+			const gone = getCurveBounds(open, removed);
+			let bounds = sketch.getBoundingBox(images) ?? gone ?? emptySketch;
+			if (gone) bounds = new AABB(bounds.min).addPoint(bounds.max).addPoint(gone.min).addPoint(gone.max);
 			shown = aroundBounds(bounds, maxSize, margin, thinnest);
 			const labels = dimensions ? renderer.exportDimensions(sketch, shown)?.bounds : undefined;
 			if (labels) {
@@ -98,10 +119,20 @@ export async function takeScreenshot(
 		const { width, height } = shown;
 		svg.setAttribute('width', String(width));
 		svg.setAttribute('height', String(height));
-		renderer.render(sketch, shown, { showGrid: grid, showConstraints: dimensions || constraints });
+		renderer.render(sketch, shown, {
+			showGrid: grid,
+			showConstraints: dimensions || constraints,
+			hideTextGizmos: Boolean(draft),
+		});
+		if (removed.length) {
+			const ids = new Set(removed.map(({ id }) => id));
+			const still = { x: 0, y: 0, angle: 0, scale: 1 };
+			renderer.renderTransformPreview(open, shown, ids, ORIGIN.clone(), still, renderer.previewGroup, COLORS.delete);
+		}
 
 		const copy = svg.cloneNode(true) as SVGSVGElement;
 		copy.removeAttribute('style');
+		if (!images) copy.querySelectorAll('[data-image-id]').forEach(image => image.remove());
 		copy.setAttribute('viewBox', `0 0 ${width} ${height}`);
 		const pixels = { width: Math.round(width * scale), height: Math.round(height * scale) };
 		copy.setAttribute('width', String(pixels.width));

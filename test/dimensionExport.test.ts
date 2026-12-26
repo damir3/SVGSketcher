@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AABB } from '../src/math/aabb';
 import { Vec2 } from '../src/math/vector';
+import { addLeader } from '../src/model/leaders';
 import { SketchDocument } from '../src/model/sketch';
 import type { SvgExportDimensions } from '../src/model/io/svgIO';
 import { register } from 'node:module';
@@ -260,6 +261,24 @@ test('renderer exports only dimensions without selection styling or changing can
 		}
 		assert.equal(renderer.exportDimensions(new SketchDocument(), viewport), undefined);
 		assert.equal(svg.innerHTML, before);
+	} finally {
+		globalThis.document = previous;
+	}
+});
+
+test('captions and leaders are exported with the dimensions', () => {
+	const previous = globalThis.document;
+	try {
+		globalThis.document = { createElementNS: (_ns: string, tag: string) => new SvgElement(tag) } as unknown as Document;
+		const sketch = scene();
+		const dimension = [...sketch.constraints.values()].find(constraint => constraint.isDimensional)!;
+		dimension.expression = '35 * 2';
+		dimension.caption = { before: 'L = ', below: 'both sides' };
+		addLeader(sketch, [...sketch.lines.keys()][0], 'Ground', { at: new Vec2(80, 30) })!.below = 'Ra 0.8';
+		const renderer = new SVGRenderer(new SvgElement('svg') as unknown as SVGSVGElement);
+		const { svg } = renderer.exportDimensions(sketch, new Viewport(800, 600))!;
+		const texts = [...svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(match => match[1]);
+		assert.deepEqual(texts, ['L = 70', 'both sides', 'Ground', 'Ra 0.8']);
 	} finally {
 		globalThis.document = previous;
 	}

@@ -3,6 +3,7 @@ import { ellipseAxes, ellipseParameterAtPoint } from '../../math/ellipse';
 import type { BezierSegment } from '../../math/spline';
 import { getTextContours, type TextContourSegment } from '../../math/textContours';
 import { Vec2, type XY } from '../../math/vector';
+import { centerStrokes } from '../centerLines';
 import { DRAWING_LINE_TYPES, isDrawingLineType, type LineType } from '../lineTypes';
 import type { SketchDocument } from '../sketch';
 import { DXF_CONSTRUCTION_LAYER, DXF_LINETYPES, DXF_TEXT_LAYER, DXF_UNITS, type DxfUnit } from './dxfFormat';
@@ -177,6 +178,9 @@ export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOpti
 		const points = resolve(line.p1Id, line.p2Id);
 		if (layer && points) addLine(points[0], points[1], layer);
 	}
+	const centerLayer = layerOf('centerline');
+	const strokes = centerLayer ? centerStrokes(sketch) : [];
+	for (const [from, to] of strokes) addLine(from, to, centerLayer!);
 	for (const circle of sketch.circles.values()) {
 		const layer = layerOf(circle.lineType);
 		const points = resolve(circle.centerId);
@@ -227,6 +231,7 @@ export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOpti
 	}
 
 	const bounds = sketch.getBoundingBox();
+	for (const point of strokes.flat()) bounds?.addPoint(point);
 	const tags: Tag[] = [
 		...section('HEADER', [
 			[9, '$ACADVER'],

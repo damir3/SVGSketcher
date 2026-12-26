@@ -181,8 +181,13 @@ export function createSvgText(position: Vec2, text: string, attrs?: SvgAttrs, pa
 	);
 }
 
+/** From the text over a dimension line to the one under it. */
+export const DIMENSION_BELOW_OFFSET_PX = 17;
+
 export interface DimensionLabelOptions {
 	angleDeg?: number;
+	/** A second text, on the other side of the line. */
+	below?: string;
 }
 
 export function renderDimensionLabel(
@@ -208,15 +213,9 @@ export function renderDimensionLabel(
 		parent
 	);
 
-	createSvgText(
-		new Vec2(0, 0),
-		label,
-		{
-			...DIMENSION_TEXT_ATTRS,
-			fill: color,
-		},
-		labelG
-	);
+	const attrs = { ...DIMENSION_TEXT_ATTRS, fill: color };
+	createSvgText(new Vec2(0, 0), label, attrs, labelG);
+	if (options?.below) createSvgText(new Vec2(0, DIMENSION_BELOW_OFFSET_PX), options.below, attrs, labelG);
 }
 
 const TWO_PI = 2 * Math.PI;

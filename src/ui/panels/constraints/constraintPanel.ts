@@ -1,8 +1,10 @@
 import {
 	bindInlineValueControl,
+	escapeHtml,
 	renderInlineValueControl,
 	type InlineValueControlOptions,
 } from '../inspector/inlineValueControl';
+import { captionParts, setDimensionCaption } from '../../../model/dimensionCaption';
 import type { InspectorContext, ISidebarPanel } from '../inspector/types';
 import type { BaseConstraint } from '../../../solver/constraints/base';
 import type { ConstraintType } from '../../../solver/types';
@@ -39,6 +41,8 @@ const CONSTRAINT_ICON_NAMES: Partial<Record<ConstraintType, string>> = {
 	circular_pattern: 'circular_pattern',
 	rectangular_pattern: 'rectangular_pattern',
 	offset: 'offsetOneSide',
+	leader: 'dimension',
+	center_mark: 'centerline',
 };
 
 export class ConstraintPanel implements ISidebarPanel {
@@ -50,6 +54,20 @@ export class ConstraintPanel implements ISidebarPanel {
 		} else {
 			this.options = { constraint: options };
 		}
+	}
+
+	/** What a dimension says around its value, once it says anything. */
+	private captionFields(): ConstraintFieldConfig[] {
+		const { constraint } = this.options;
+		if (!constraint.caption) return [];
+		const labels = { before: 'Before', after: 'After', below: 'Below' };
+		return captionParts.map(part => ({
+			id: `insp-caption-${part}-${constraint.id}`,
+			label: labels[part],
+			type: 'text',
+			getValue: () => constraint.caption?.[part] ?? '',
+			onChange: (value, { sketch }) => setDimensionCaption(sketch, constraint, { [part]: String(value) }),
+		}));
 	}
 
 	private collectOptions<K extends 'segmentedControls' | 'fields' | 'checkboxes'>(
@@ -90,7 +108,7 @@ export class ConstraintPanel implements ISidebarPanel {
 			<div class="pattern-param-row">
 				<label class="pattern-param-label" for="${f.id}">${f.label}</label>
 				<div class="pattern-input-suffix-wrapper">
-					<input type="${type}" id="${f.id}" value="${val}" ${minAttr} ${maxAttr} ${stepAttr} class="pattern-num-input" />
+					<input type="${type}" id="${f.id}" value="${escapeHtml(String(val))}" ${minAttr} ${maxAttr} ${stepAttr} class="pattern-num-input" />
 					${f.unit ? `<span class="pattern-input-suffix">${f.unit}</span>` : ''}
 				</div>
 			</div>
@@ -173,6 +191,7 @@ export class ConstraintPanel implements ISidebarPanel {
 
 		// Top-level Fields
 		paramsInnerHtml += renderFields(this.options.fields);
+		paramsInnerHtml += renderFields(this.captionFields());
 
 		// Sections
 		for (const section of this.options.sections ?? []) {
@@ -268,7 +287,7 @@ export class ConstraintPanel implements ISidebarPanel {
 		}
 
 		// Fields events
-		const allFields = this.collectOptions('fields');
+		const allFields = [...this.collectOptions('fields'), ...this.captionFields()];
 		for (const f of allFields) {
 			const input = container.querySelector<HTMLInputElement>(`#${f.id}`);
 			if (!input) continue;

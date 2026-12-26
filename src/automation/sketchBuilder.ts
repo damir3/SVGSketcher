@@ -1,7 +1,20 @@
 import type { SketchDocument } from '../model/sketch';
 import type { IConstraint } from '../solver/types';
 import type { XY } from '../math/vector';
-import type { Coordinates, SketchConstraintCommand, SketchCurveCommand, SketchValue } from './protocol';
+import type { TextPathTargetType } from '../model/primitives/text';
+import { canBeNamed, nameProblem, renameEntity } from '../model/entityNames';
+import { allFrameParts, createTextFrame, frameCorners, removeText, textFrameSize } from '../model/textFrames';
+import {
+	textAligns,
+	textVerticals,
+	type Coordinates,
+	type SketchConstraintCommand,
+	type SketchCurveCommand,
+	type SketchValue,
+} from './protocol';
+import { curvesOf, partNames, pointOf, splitEnd } from './references';
+import { describeConflict } from './sketchCheck';
+import { degreesOfFreedom, isDrawnCurve } from './sketchReport';
 
 export interface SketchBuildReport {
 	/** IDs of the curves, points and constraints that got a name. */
@@ -37,6 +50,7 @@ const curveKinds = [
 	'polygon',
 	'ellipse',
 	'spline',
+	'text',
 ] as const;
 type CurveKind = (typeof curveKinds)[number];
 const sides = ['bottom', 'right', 'top', 'left'] as const;
@@ -58,7 +72,10 @@ export class SketchBuilder {
 	private readonly sketch: SketchDocument;
 	/** What each command made, by the name it reports as. */
 	private readonly made: { name: string; ids: string[] }[] = [];
-	private readonly constraintNames = new Map<string, string>();
+	/** Constraints and texts by name: no other command draws with them. */
+	private readonly otherNames = new Map<string, string>();
+	/** Names for what has another one already, which it keeps. */
+	private readonly aliases: string[] = [];
 
 	/** A sketch that contradicts itself from the start may stay so: the agent may be mending it. */
 	private readonly wasBroken: boolean;
@@ -103,21 +120,23 @@ export class SketchBuilder {
 		};
 		const named = new Set(this.made.flatMap(({ ids }) => ids));
 		const others = [...sketch.getCurvePrimitives()].filter(
-			({ id }) => !named.has(id) && !sketch.isSplineHandleLine(id)
+			curve => !named.has(curve.id) && isDrawnCurve(sketch, curve)
 		);
 		return {
 			names: Object.fromEntries(
-				[...[...this.names].map(([name, { id }]) => [name, id]), ...this.constraintNames].filter(
-					([, id]) => sketch.constraints.has(id) || sketch.getPrimitive(id)
+				[...[...this.names].map(([name, { id }]) => [name, id]), ...this.otherNames].filter(
+					([, id]) => sketch.constraints.has(id) || sketch.texts.has(id) || sketch.getPrimitive(id)
 				)
 			),
-			free: result?.degreesOfFreedom
+			free: degreesOfFreedom(sketch)
 				? [
 						...this.made.filter(({ ids }) => ids.some(moves)).map(({ name }) => name),
-						...others.filter(({ id }) => moves(id)).map(({ id }) => id),
+						...others.filter(({ id }) => moves(id)).map(({ id }) => sketch.displayName(id)),
 					]
 				: [],
-			notes: this.notes,
+			notes: this.aliases.length
+				? [...this.notes, `These have a name already and keep it: ${this.aliases.join(', ')}.`]
+				: this.notes,
 		};
 	}
 
@@ -132,7 +151,7 @@ export class SketchBuilder {
 
 	checkSolved(): void {
 		if (!this.wasBroken && isBroken(this.sketch))
-			throw new Error('The constraints of the sketch contradict each other.');
+			throw new Error(`The constraints of the sketch contradict each other.${describeConflict(this.sketch)}`);
 	}
 
 	private isAt(id: string, { x, y }: XY): boolean {
@@ -178,26 +197,25 @@ export class SketchBuilder {
 		if (ref === 'x' || ref === 'y') return { kind: 'line', id: `axis_${ref}` };
 		const { sketch } = this;
 		const named = this.names.get(ref);
+		if (named && sketch.getPrimitive(named.id)) return named;
+		const kept = sketch.findByName(ref);
+		const target = this.target(ref) ?? (kept === undefined ? undefined : this.target(kept));
+		if (target) return target;
 		if (named) {
-			if (sketch.getPrimitive(named.id)) return named;
 			throw new Error(`"${ref}" is no longer in the sketch: an operation before this one removed or replaced it.`);
 		}
-		const target = this.target(ref);
-		if (target) return target;
-		const dot = ref.lastIndexOf('.');
-		const end = ref.slice(dot + 1);
-		if (dot > 0 && (end === 'start' || end === 'end' || end === 'center')) {
-			const { id } = this.find(ref.slice(0, dot));
-			const point = this.pointOf(id, end);
+		if (kept !== undefined) throw new Error(`"${ref}" is not a curve or a point.`);
+		const place = splitEnd(ref);
+		if (place) {
+			const { curve, end } = place;
+			const point = pointOf(sketch, this.find(curve).id, end);
 			if (point) return { kind: 'point', id: point };
-			throw new Error(`"${ref.slice(0, dot)}" has no ${end}.`);
+			throw new Error(`"${curve}" has no ${end}.`);
 		}
-		const parts = [...this.names.keys()].filter(name => name.startsWith(`${ref}.`));
+		const parts = partNames(sketch, ref);
 		if (parts.length)
 			throw new Error(`"${ref}" is several curves. Name one of them: ${parts.slice(0, 12).join(', ')}.`);
-		throw new Error(
-			`There is no "${ref}" in the sketch. Names from an earlier edit are not kept: use the IDs from its answer, or from get_sketch.`
-		);
+		throw new Error(`There is no "${ref}" in the sketch. get_sketch has the names and IDs of what is there.`);
 	}
 
 	private target(id: string): Target | undefined {
@@ -216,9 +234,22 @@ export class SketchBuilder {
 		const ids = refs.flatMap(ref => {
 			const shape = this.names.has(ref as string) ? undefined : this.made.find(({ name }) => name === ref);
 			const curves = shape?.ids.filter(isCurve) ?? [];
-			return curves.length ? curves : [this.find(ref).id];
+			return curves.length ? curves : this.several(ref, () => this.find(ref).id);
 		});
 		return [...new Set(ids)];
+	}
+
+	/** What a name or an ID stands for, or all curves of a shape. */
+	private several(ref: unknown, single: () => string): string[] {
+		const { sketch } = this;
+		if (typeof ref !== 'string' || canBeNamed(sketch, this.known(ref))) return [single()];
+		const curves = curvesOf(sketch, ref);
+		return curves.length ? curves : [single()];
+	}
+
+	/** IDs of anything by names and IDs. The name of a shape stands for all of its curves. */
+	idsOf(refs: readonly unknown[]): string[] {
+		return [...new Set(refs.flatMap(ref => this.several(ref, () => this.known(ref))))];
 	}
 
 	/** Names what an operation made: one thing by the name itself, several as name.1, name.2 and so on. */
@@ -228,10 +259,59 @@ export class SketchBuilder {
 		this.made.push({ name: as, ids: [...ids] });
 	}
 
-	nameConstraint(as: string | undefined, id: string): void {
+	nameOther(as: string | undefined, id: string): void {
 		if (as === undefined) return;
-		if (this.names.has(as) || this.constraintNames.has(as)) throw new Error(`There is a "${as}" already.`);
-		this.constraintNames.set(as, id);
+		this.keep(as, id);
+		this.otherNames.set(as, id);
+	}
+
+	/** Gives a name for good. What has one keeps it: the user may have chosen it. */
+	private keep(name: string, id: string): void {
+		const { sketch } = this;
+		const [old, problem] = [sketch.getName(id), nameProblem(sketch, id, name)];
+		const holder = this.known(name);
+		if (holder !== id && canBeNamed(sketch, holder)) throw new Error(`There is a "${name}" already.`);
+		if (problem) throw new Error(`${problem}.`);
+		if (old === undefined) sketch.names.set(id, name);
+		else if (old !== name) this.aliases.push(`${name} (${old})`);
+	}
+
+	private forget(id: string): void {
+		for (const [name, target] of this.names) if (target.id === id) this.names.delete(name);
+		for (const [name, other] of this.otherNames) if (other === id) this.otherNames.delete(name);
+	}
+
+	/** Another name for one thing, or for a shape and with it for all of its parts. Without one, the name goes. */
+	rename(ref: string, to: string | undefined): void {
+		const { sketch } = this;
+		const known = this.known(ref);
+		const parts = canBeNamed(sketch, known) ? [] : partNames(sketch, ref);
+		if (parts.length) {
+			const shape = to === undefined ? undefined : this.readName(to);
+			for (const part of parts) {
+				const id = sketch.findByName(part)!;
+				this.forget(id);
+				sketch.names.delete(id);
+				if (shape === undefined) continue;
+				const name = `${shape}${part.slice(ref.length)}`;
+				const target = this.target(id);
+				if (target) this.name(name, target);
+				else this.nameOther(name, id);
+			}
+			for (const each of this.made) if (each.name === ref) each.name = shape ?? each.ids[0];
+			return;
+		}
+		const id = canBeNamed(sketch, known) ? known : this.find(ref).id;
+		if (to !== undefined && partNames(sketch, to).length)
+			throw new Error(`There is a "${to}" already: ${partNames(sketch, to).slice(0, 3).join(', ')}.`);
+		const { success, error } = renameEntity(sketch, id, to ?? '');
+		if (!success) throw new Error(`${error}.`);
+		this.forget(id);
+		const [name, target] = [sketch.getName(id), this.target(id)];
+		for (const each of this.made) if (each.ids.length === 1 && each.ids[0] === id) each.name = sketch.displayName(id);
+		if (name === undefined) return;
+		if (target) this.names.set(name, target);
+		else this.otherNames.set(name, id);
 	}
 
 	/** A curve that was replaced with another one leaves it its names. */
@@ -247,35 +327,21 @@ export class SketchBuilder {
 		return expression === undefined || Number.isFinite(Number(expression)) ? undefined : expression;
 	}
 
-	private pointOf(id: string, end: 'start' | 'end' | 'center'): string | undefined {
-		const { sketch } = this;
-		const line = sketch.getLine(id);
-		if (line) return end === 'start' ? line.p1Id : end === 'end' ? line.p2Id : undefined;
-		const arc = sketch.arcs.get(id) ?? sketch.ellipticalArcs.get(id);
-		if (arc) return end === 'start' ? arc.startPointId : end === 'end' ? arc.endPointId : arc.centerId;
-		const spline = sketch.splines.get(id);
-		if (spline)
-			return end === 'start'
-				? spline.pointIds[0]
-				: end === 'end'
-					? spline.pointIds[spline.pointIds.length - 1]
-					: undefined;
-		return end === 'center' ? (sketch.circles.get(id) ?? sketch.ellipses.get(id))?.centerId : undefined;
-	}
-
 	private name(name: string | undefined, target: Target): void {
 		if (name === undefined) return;
-		if (this.names.has(name) || this.constraintNames.has(name) || this.sketch.getPrimitive(name))
-			throw new Error(`There is a "${name}" already.`);
+		this.keep(name, target.id);
 		this.names.set(name, target);
 	}
 
 	readName(value: unknown): string | undefined {
 		if (value === undefined) return;
-		if (typeof value !== 'string' || !/^[A-Za-z_]\w*$/.test(value))
+		if (typeof value !== 'string' || !/^[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(value))
 			throw new Error('as is a name of letters, digits and _.');
-		if (['origin', 'x', 'y'].includes(value)) throw new Error(`"${value}" is the sketch's own. Choose another name.`);
-		return value;
+		const name = value.normalize('NFC');
+		if (['origin', 'x', 'y'].includes(name)) throw new Error(`"${name}" is the sketch's own. Choose another name.`);
+		if (canBeNamed(this.sketch, this.known(name)) || partNames(this.sketch, name).length)
+			throw new Error(`There is a "${name}" already. Choose another name, or rename the old one.`);
+		return name;
 	}
 
 	/** A point where the curve is drawn. Expressions keep it at their distance from the axes, and 0,0 on the origin. */
@@ -311,8 +377,9 @@ export class SketchBuilder {
 	/** Points given at one place are one point. */
 	private pointAt(x: number, y: number): string {
 		const { sketch } = this;
+		const frames = allFrameParts(sketch);
 		for (const { id } of sketch.points.values()) {
-			if (this.isAt(id, { x, y }) && !sketch.isSplineHandlePoint(id)) return id;
+			if (this.isAt(id, { x, y }) && !sketch.isSplineHandlePoint(id) && !frames.has(id)) return id;
 		}
 		const { id } = sketch.addPoint({ x, y });
 		if (Math.abs(x) <= near && Math.abs(y) <= near) sketch.addOriginCoincidentConstraint(id);
@@ -347,14 +414,76 @@ export class SketchBuilder {
 		const construction = this.flag(fields.construction, 'construction');
 		const shape = fields[kind];
 		if (kind !== 'point' && !isFields(shape)) throw new Error(`${kind} is an object.`);
+		if (kind === 'text') {
+			if (fields.construction !== undefined) throw new Error('A text is not a construction curve.');
+			this.nameOther(as, this.text(shape as Fields));
+			return;
+		}
 		const parts = this.drawShape(kind, shape as Fields, construction);
 		const single = parts.length === 1 && parts[0][0] === '';
 		for (const [part, target] of parts) this.name(as && (single ? as : `${as}.${part}`), target);
-		this.made.push({ name: as ?? parts[0][1].id, ids: parts.map(([, { id }]) => id) });
+		this.made.push({ name: as ?? this.sketch.displayName(parts[0][1].id), ids: parts.map(([, { id }]) => id) });
+	}
+
+	/** Writes a text, in a frame of its size or along a curve. */
+	private text(shape: Fields): string {
+		const { sketch } = this;
+		const along = 'on' in shape;
+		if (along === 'at' in shape) throw new Error('A text is at a place, or on a curve.');
+		const style = ['text', 'height', 'align', 'bold', 'italic', 'font'];
+		this.only(shape, [...style, ...(along ? ['on', 'side'] : ['at', 'vertical', 'angle'])], 'A text');
+		const { text, font = 'Arial' } = shape;
+		const oneOf = <T extends string>(name: string, known: readonly T[], otherwise: T): T => {
+			const value = (shape[name] ?? otherwise) as T;
+			if (!known.includes(value)) throw new Error(`${name} is one of: ${known.join(', ')}.`);
+			return value;
+		};
+		if (typeof text !== 'string' || !text.trim()) throw new Error('text is what to write.');
+		if (typeof font !== 'string' || !font.trim()) throw new Error('font is the name of a font.');
+		const look = {
+			text,
+			fontFamily: font,
+			bold: this.flag(shape.bold, 'bold'),
+			italic: this.flag(shape.italic, 'italic'),
+			height: this.size(this.number(shape.height ?? 5, 'height'), 'height').value,
+			characterSpacing: 0,
+			fitToPath: false,
+			flipHorizontal: false,
+			flipVertical: false,
+			alignment: oneOf('align', textAligns, along ? 'center' : 'left'),
+		};
+		if (along) {
+			const curve = sketch.getPrimitive(this.find(shape.on).id);
+			if (!curve || curve.type === 'point' || !sketch.hasOwnPrimitive(curve.id))
+				throw new Error(`on: "${String(shape.on)}" is not a curve of the sketch.`);
+			return sketch.addText({
+				...look,
+				mode: 'text_on_path',
+				placement: oneOf('side', ['above', 'below'], 'above'),
+				targetPrimitiveId: curve.id,
+				targetPrimitiveType: curve.type as TextPathTargetType,
+			}).id;
+		}
+		const { at } = shape;
+		if (!Array.isArray(at) || at.length !== 2) throw new Error('at is [x, y].');
+		const verticalAlignment = oneOf('vertical', textVerticals, 'bottom');
+		const corners = frameCorners(
+			{ x: this.number(at[0], 'at, x'), y: this.number(at[1], 'at, y') },
+			textFrameSize(look),
+			{ alignment: look.alignment, verticalAlignment },
+			degrees(this.number(shape.angle ?? 0, 'angle'))
+		);
+		return sketch.addText({
+			...look,
+			mode: 'text',
+			placement: 'above',
+			verticalAlignment,
+			...createTextFrame(sketch, corners),
+		}).id;
 	}
 
 	/** Draws a shape. Gives its parts by their names in it; a shape of one curve has the name to itself. */
-	private drawShape(kind: CurveKind, shape: Fields, construction: boolean): [string, Target][] {
+	private drawShape(kind: Exclude<CurveKind, 'text'>, shape: Fields, construction: boolean): [string, Target][] {
 		const { sketch } = this;
 		const type = construction ? ('construction' as const) : ('solid' as const);
 		const line = (id: string): Target => ({ kind: 'line', id });
@@ -606,28 +735,45 @@ export class SketchBuilder {
 	/** The ID of what a name stands for; an ID stands for itself. */
 	known(ref: unknown): string {
 		if (typeof ref !== 'string') throw new Error('Give the name or the ID of a curve, a point or a constraint.');
-		return this.constraintNames.get(ref) ?? this.names.get(ref)?.id ?? ref;
+		const id = this.otherNames.get(ref) ?? this.names.get(ref)?.id;
+		return id !== undefined && canBeNamed(this.sketch, id) ? id : (this.sketch.findByName(ref) ?? id ?? ref);
 	}
 
 	/** Removes each of them, though some may go along with others. */
 	removeAll(refs: readonly unknown[]): void {
 		const { sketch } = this;
-		const exists = (id: string) => sketch.constraints.has(id) || sketch.texts.has(id) || sketch.hasOwnPrimitive(id);
-		const ids = refs.map(ref => this.known(ref));
+		const exists = (id: string) =>
+			sketch.constraints.has(id) || sketch.texts.has(id) || sketch.images.has(id) || sketch.hasOwnPrimitive(id);
+		const ids = this.idsOf(refs);
 		const missing = ids.find(id => !exists(id));
 		if (missing !== undefined) throw new Error(`There is no ${missing} in the sketch.`);
 		for (const id of ids) {
 			if (!exists(id)) continue;
-			sketch.removeEntity(id);
+			const text = sketch.texts.get(id);
+			if (text) removeText(sketch, text);
+			else if (sketch.images.has(id)) sketch.removeImage(id);
+			else sketch.removeEntity(id);
 			if (exists(id)) throw new Error(`${id} belongs to its curve and goes with it.`);
 		}
 	}
 
+	dimension(ref: unknown): IConstraint {
+		const constraint = this.sketch.constraints.get(this.known(ref));
+		if (!constraint) throw new Error(`There is no constraint ${String(ref)} in the sketch.`);
+		if (constraint.value === undefined || !constraint.isDimensional)
+			throw new Error(`${constraint.id} (${constraint.type}) has no value.`);
+		return constraint;
+	}
+
+	/** A dimension or a leader: what has a label to place. */
+	labelled(ref: unknown): IConstraint {
+		const constraint = this.sketch.constraints.get(this.known(ref));
+		return constraint?.type === 'leader' ? constraint : this.dimension(ref);
+	}
+
 	setDimension(ref: unknown, expression: unknown): void {
 		const { sketch } = this;
-		const constraint = sketch.constraints.get(this.known(ref));
-		if (!constraint) throw new Error(`There is no constraint ${String(ref)} in the sketch.`);
-		if (!constraint.isDimensional) throw new Error(`${constraint.id} (${constraint.type}) has no value.`);
+		const constraint = this.dimension(ref);
 		if (constraint.isReference) throw new Error(`${constraint.id} only measures: other constraints set it.`);
 		const { value } = this.size(expression, 'expression');
 		const { rejected } = this.attempt(() =>
@@ -635,7 +781,9 @@ export class SketchBuilder {
 		);
 		const kept = sketch.constraints.get(constraint.id);
 		if (rejected || !kept || kept.isReference || Math.abs((this.measure(kept) ?? value) - value) > near)
-			throw new Error(`${constraint.id} cannot be ${String(expression)}: the other constraints do not allow it.`);
+			throw new Error(
+				`${constraint.id} cannot be ${String(expression)}: the other constraints do not allow it.${rejected ? describeConflict(sketch, rejected) : ''}`
+			);
 	}
 
 	/** What a dimension reads. One that shows a diameter keeps the radius. */
@@ -646,13 +794,17 @@ export class SketchBuilder {
 			: value;
 	}
 
-	private attempt(add: () => IConstraint | null): { constraint: IConstraint | null; rejected: boolean } {
-		let rejected = false;
-		const stop = this.sketch.solverCoordinator.onConstraintRejected(() => {
-			rejected = true;
+	private attempt(add: () => IConstraint | null): {
+		constraint: IConstraint | null;
+		rejected?: readonly IConstraint[];
+	} {
+		let rejected: readonly IConstraint[] | undefined;
+		const stop = this.sketch.solverCoordinator.onConstraintRejected(constraints => {
+			rejected = constraints;
 		});
 		try {
-			return { constraint: add(), rejected };
+			const constraint = add();
+			return { constraint, rejected };
 		} finally {
 			stop();
 		}
@@ -680,7 +832,7 @@ export class SketchBuilder {
 		const { sketch } = this;
 		for (const each of add) {
 			const { constraint, rejected } = this.attempt(each);
-			if (rejected) throw new Error(`${what} contradicts the other constraints.`);
+			if (rejected) throw new Error(`${what} contradicts the other constraints.${describeConflict(sketch, rejected)}`);
 			if (!constraint) {
 				this.notes.push(`${what}: it holds already.`);
 				continue;
@@ -701,10 +853,7 @@ export class SketchBuilder {
 				continue;
 			}
 			if (amount) this.write(constraint, amount.expression);
-			if (as !== undefined && !this.constraintNames.has(as)) {
-				if (this.names.has(as)) throw new Error(`There is a "${as}" already.`);
-				this.constraintNames.set(as, constraint.id);
-			}
+			if (as !== undefined && !this.otherNames.has(as)) this.nameOther(as, constraint.id);
 		}
 	}
 

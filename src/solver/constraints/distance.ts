@@ -10,10 +10,12 @@ import type { ConstraintRenderContext } from './renderContext';
 import {
 	computeDistanceDimensionGeometry,
 	computeArcDimensionExtension,
+	type DimensionFootprint,
 	distanceToArcDimensionExtension,
 	type ArcDimensionExtension,
 	distanceToLinearDimensionVisual,
 	formatDimensionValue,
+	linearDimensionFootprint,
 	renderLinearDimensionVisual,
 } from '../../canvas/dimensionGeometry';
 import { ConstraintPanel } from '../../ui/panels/constraints/constraintPanel';
@@ -362,9 +364,8 @@ export class DistanceConstraint extends BaseConstraint {
 		renderVisual({
 			d1: visual.geom.d1,
 			d2: visual.geom.d2,
-			label: this.isReference
-				? `(${formatDimensionValue(this.targetDistance)})`
-				: (this.expression ? 'fx: ' : '') + formatDimensionValue(this.targetDistance),
+			label: this.dimensionText(),
+			below: this.caption?.below,
 			extensionLines: visual.geom.extensionLines,
 			arcExtensions: visual.arcExtensions,
 			parent: targetGroup,
@@ -372,6 +373,25 @@ export class DistanceConstraint extends BaseConstraint {
 			constraintId: this.id,
 			labelPosition: visual.labelPosition,
 		});
+	}
+
+	private dimensionText(): string {
+		return this.captioned(formatDimensionValue(this.targetDistance));
+	}
+
+	getFootprint(sketch: SketchDocument, viewport: Viewport): DimensionFootprint | null {
+		const visual = this.resolveDimensionVisual(sketch, viewport);
+		if (!visual) return null;
+		const { geom, labelPosition, arcExtensions } = visual;
+		const footprint = linearDimensionFootprint({
+			...geom,
+			label: this.dimensionText(),
+			below: this.caption?.below,
+			labelPosition,
+		});
+		footprint.extensions.push(...arcExtensions.map(({ from, to }): [Vec2, Vec2] => [from, to]));
+		const center = this.isRadialGap && sketch.points.get(this.p1Id);
+		return center ? { ...footprint, moves: 'around', center: viewport.worldToScreen(center) } : footprint;
 	}
 
 	override distanceTo(screen: any, sketch: any, viewport: any, _thresholdPx?: number): number | null {

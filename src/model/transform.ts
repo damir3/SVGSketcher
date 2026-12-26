@@ -101,6 +101,9 @@ export function getTransformSelection(
 
 type TransformSelection = NonNullable<ReturnType<typeof getTransformSelection>>;
 
+/** Fields that hold words, which may look like the ID of something. */
+const ownWords = new Set(['name', 'type', 'kind', 'expression', 'text', 'below', 'caption']);
+
 // Serialized constraints contain entity references both in top-level fields and
 // in nested data such as offset pairs, spline handles and pattern instances.
 function mapConstraintData(value: unknown, mapId: (id: string) => string): unknown {
@@ -110,9 +113,7 @@ function mapConstraintData(value: unknown, mapId: (id: string) => string): unkno
 		return Object.fromEntries(
 			Object.entries(value).map(([key, item]) => [
 				key,
-				key === 'name' || key === 'type' || key === 'kind' || key === 'expression' || key.endsWith('Expression')
-					? item
-					: mapConstraintData(item, mapId),
+				ownWords.has(key) || key.endsWith('Expression') ? item : mapConstraintData(item, mapId),
 			])
 		);
 	}

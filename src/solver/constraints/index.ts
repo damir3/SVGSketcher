@@ -27,6 +27,8 @@ export * from './arcEndpoints';
 export * from './ellipseAxis';
 export * from './ellipticalArcEndpoints';
 export * from './offset';
+export * from './leader';
+export * from './centerLines';
 export * from './pointOnEllipse';
 export * from './pointOnSpline';
 export * from './serialization';

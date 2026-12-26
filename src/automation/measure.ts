@@ -1,9 +1,10 @@
 import { createCurvePath } from '../math/curvePath';
 import { intersectCurves, type GeoCurve } from '../math/intersection';
-import { getQueryKernel } from '../math/queries';
+import { nearestOnCurve } from '../math/nearest';
 import { Vec2 } from '../math/vector';
 import type { SketchDocument } from '../model/sketch';
 import { AgentError, type Coordinates, type MeasureTarget } from './protocol';
+import { partNames, resolve } from './references';
 import { place, regionAt, round } from './sketchReport';
 
 type Report = Record<string, unknown>;
@@ -13,7 +14,6 @@ const digits = 6;
 /** How many places along a curve to start from when looking for the nearest points of two curves. */
 const seeds = 48;
 const refinements = 200;
-const farAway = 1e12;
 const exact = (value: number) => round(value, digits);
 
 const isPlace = (value: unknown): value is Coordinates =>
@@ -24,27 +24,27 @@ function shapeOf(sketch: SketchDocument, target: MeasureTarget): Shape {
 	if (typeof target !== 'string') {
 		throw new AgentError(
 			'invalid_request',
-			'A target is the ID of a curve or a point, [x, y], or { "region": [x, y] } on its own.'
+			'A target is the name or the ID of a curve or a point, [x, y], or { "region": [x, y] } on its own.'
 		);
 	}
-	const point = sketch.getPoint(target);
+	const id = resolve(sketch, target) ?? target;
+	const point = sketch.getPoint(id);
 	if (point) return { kind: 'point', point: Vec2.from(point) };
-	const curve = sketch.getPrimitive(target)?.toGeoCurve(sketch);
+	const curve = sketch.getPrimitive(id)?.toGeoCurve(sketch);
+	const parts = curve ? [] : partNames(sketch, target);
+	if (parts.length)
+		throw new AgentError(
+			'not_found',
+			`"${target}" is several curves. Name one of them: ${parts.slice(0, 12).join(', ')}.`
+		);
 	if (!curve) throw new AgentError('not_found', `There is no curve or point ${target} in the sketch.`);
 	return { kind: 'curve', curve };
-}
-
-function nearestOn(curve: GeoCurve, point: Vec2): { point: Vec2; distance: number } {
-	const match = getQueryKernel().closest([curve], point, farAway, true);
-	if (!match?.point) throw new AgentError('failed', `The distance to ${curve.id} cannot be measured.`);
-	const found = Vec2.from(match.point);
-	return { point: found, distance: found.distanceTo(point) };
 }
 
 function nearestPoints(a: Shape, b: Shape): { distance: number; from: Vec2; to: Vec2 } {
 	if (a.kind === 'point') {
 		if (b.kind === 'point') return { distance: a.point.distanceTo(b.point), from: a.point, to: b.point };
-		const { point, distance } = nearestOn(b.curve, a.point);
+		const { point, distance } = nearestOnCurve(b.curve, a.point);
 		return { distance, from: a.point, to: point };
 	}
 	if (b.kind === 'point') {
@@ -59,13 +59,13 @@ function nearestPoints(a: Shape, b: Shape): { distance: number; from: Vec2; to: 
 	);
 	let best = { distance: Infinity, from: Vec2.from(starts[0].point), to: Vec2.from(starts[0].point) };
 	for (const { point } of starts) {
-		const { point: to, distance } = nearestOn(b.curve, point);
+		const { point: to, distance } = nearestOnCurve(b.curve, point);
 		if (distance < best.distance) best = { distance, from: point, to };
 	}
 	// From one curve to the other and back, each step ends no farther than the one before.
 	for (let step = 0; step < refinements; step++) {
-		const back = nearestOn(a.curve, best.to);
-		const forth = nearestOn(b.curve, back.point);
+		const back = nearestOnCurve(a.curve, best.to);
+		const forth = nearestOnCurve(b.curve, back.point);
 		const gained = best.distance - forth.distance;
 		if (gained > 0) best = { distance: forth.distance, from: back.point, to: forth.point };
 		if (gained < 1e-12) break;

@@ -268,6 +268,7 @@ export function executeExtend(
 				const circle = sketch.addCircle(arc.centerId, arc.radius, arc.lineType);
 				const keep = new Set([arc.startPointId, arc.endPointId].filter(id => isEndpointConnected(sketch, arc.id, id)));
 				for (const c of constraints) remapRoundConstraint(c, arc.id, circle.id, 'circle');
+				sketch.passName(arc.id, circle.id);
 				sketch.removeEntity(arc.id, keep);
 				for (const id of keep) sketch.addPointOnCircleConstraint(id, circle.id);
 				return { createdEntityId: circle.id, modifiedEntityId: arc.id };
@@ -294,6 +295,7 @@ export function executeExtend(
 
 		if (becomesFullLoop) {
 			const ellipse = sketch.addEllipse(ea.centerId, ea.majorAxisPointId, ea.minorAxisPointId, ea.isConstruction);
+			sketch.passName(ea.id, ellipse.id);
 			sketch.removeEntity(ea.id);
 			sketch.solve();
 			return { createdEntityId: ellipse.id, modifiedEntityId: ea.id };

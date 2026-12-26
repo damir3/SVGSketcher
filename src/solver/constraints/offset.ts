@@ -4,7 +4,12 @@ import type { JacobianEntry } from '../types';
 import { BaseConstraint, readParamPoint } from './base';
 import type { ConstraintRenderContext } from './renderContext';
 import { ConstraintPanel } from '../../ui/panels/constraints/constraintPanel';
-import { distanceToLinearDimensionVisual, formatDimensionValue } from '../../canvas/dimensionGeometry';
+import {
+	type DimensionFootprint,
+	distanceToLinearDimensionVisual,
+	formatDimensionValue,
+	linearDimensionFootprint,
+} from '../../canvas/dimensionGeometry';
 import { Vec2, projectPointOntoSegment, projectPointOntoLine, type XY } from '../../math/vector';
 import type { SketchDocument } from '../../model/sketch';
 import type { Viewport } from '../../canvas/viewport';
@@ -446,6 +451,7 @@ export class OffsetConstraint extends BaseConstraint {
 			d1,
 			d2,
 			label: this.dimensionText(),
+			below: this.caption?.below,
 			extensionLines: [],
 			parent: ctx.targetGroup,
 			isSelected: ctx.isSelected,
@@ -457,6 +463,18 @@ export class OffsetConstraint extends BaseConstraint {
 			this.getLabelScreenPos(ctx.sketch, ctx.viewport)!,
 			this.labelAngle(d1, d2)
 		);
+	}
+
+	getFootprint(sketch: SketchDocument, viewport: Viewport): DimensionFootprint | null {
+		const pts = this.getDimensionWorldPoints(sketch);
+		if (!pts) return null;
+		const d1 = viewport.worldToScreen(pts.a);
+		const d2 = viewport.worldToScreen(pts.b);
+		const labelPosition = this.labelPosition(d1, d2, viewport);
+		return {
+			...linearDimensionFootprint({ d1, d2, label: this.dimensionText(), below: this.caption?.below, labelPosition }),
+			moves: 'along',
+		};
 	}
 
 	override distanceTo(screen: any, sketch: any, viewport: any, _thresholdPx?: number): number | null {
@@ -492,9 +510,7 @@ export class OffsetConstraint extends BaseConstraint {
 	}
 
 	private dimensionText(): string {
-		return this.isReference
-			? `(${formatDimensionValue(this.targetDistance)})`
-			: (this.expression ? 'fx: ' : '') + formatDimensionValue(this.targetDistance);
+		return this.captioned(formatDimensionValue(this.targetDistance));
 	}
 
 	protected override createSidebarPanel(): ConstraintPanel {

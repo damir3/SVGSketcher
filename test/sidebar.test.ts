@@ -172,6 +172,31 @@ describe('Sidebar', () => {
 		assert.equal(container.querySelectorAll('.tree-item[data-type]').length, 0);
 	});
 
+	it('shows names in place of IDs, and lets primitives be renamed in the title', () => {
+		const sketch = new SketchDocument();
+		const [p1, p2] = [sketch.addPoint({ x: 0, y: 0 }), sketch.addPoint({ x: 50, y: 0 })];
+		const line = sketch.addLine(p1.id, p2.id);
+		const distance = sketch.addDistanceConstraint(p1.id, p2.id, 50)!;
+		sketch.renameEntity(line.id, 'Нижняя кромка');
+		sketch.renameEntity(p1.id, 'Угол');
+		const container = createSidebarContainer();
+		new Sidebar(container, sketch);
+		container.querySelector('#primitives-tree-toggle')!.click();
+		assert.match(container.innerHTML, new RegExp(`title="${line.id}">Нижняя кромка<`));
+
+		sketch.selectEntity(line.id, 'line', false);
+		assert.match(container.innerHTML, /id="inspector-name"[^>]*>Нижняя кромка</);
+		assert.match(container.innerHTML, new RegExp(`inspector-name-id">${line.id}<`));
+		sketch.selectEntity(p2.id, 'point', false);
+		assert.match(container.innerHTML, new RegExp(`id="inspector-name"[^>]*>${p2.id}<`));
+		assert.equal(container.querySelector('.inspector-name-id'), null);
+		sketch.selectEntity(distance.id, 'constraint', false);
+		assert.ok(container.querySelector('.inspector-card-title'));
+		assert.equal(container.querySelector('#inspector-name'), null);
+		sketch.clearSelection();
+		assert.equal(container.querySelector('#inspector-name'), null);
+	});
+
 	it('shows Selected Primitives list when multiple primitives are selected while Primitives tree stays collapsed', () => {
 		const sketch = new SketchDocument();
 		const p1 = sketch.addPoint({ x: 0, y: 0 });

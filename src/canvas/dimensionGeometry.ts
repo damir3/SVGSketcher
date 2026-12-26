@@ -7,6 +7,7 @@ import {
 	createSvgLine,
 	createSvgPath,
 	getArcSvgPath,
+	DIMENSION_BELOW_OFFSET_PX,
 	renderDimensionLabel,
 } from './svg';
 import {
@@ -69,10 +70,30 @@ export function distanceToArcDimensionExtension(screen: Vec2, extension: ArcDime
 	);
 }
 
+/** What a dimension takes up on the screen, without drawing it. */
+export interface DimensionFootprint {
+	/** How its label moves: across the measured span, around a center, away from a vertex, or only along its line. */
+	moves: 'across' | 'around' | 'outwards' | 'along';
+	/** The place that moveLabelTo takes to leave the dimension as it is. */
+	anchor: Vec2;
+	/** What the label goes around. */
+	center?: Vec2;
+	/** Of the curve that is measured. */
+	radius?: number;
+	/** The line between the arrows, from one to the other. */
+	span?: [Vec2, Vec2];
+	/** Dimension lines and leaders. */
+	lines: Array<[Vec2, Vec2]>;
+	extensions: Array<[Vec2, Vec2]>;
+	label: { center: Vec2; angle: number; size: Vec2 };
+}
+
 export interface LinearDimensionVisualOptions {
 	d1: Vec2;
 	d2: Vec2;
 	label: string;
+	/** A second text, under the line. */
+	below?: string;
 	arcExtensions?: ArcDimensionExtension[];
 	extensionLines?: Array<{ from: Vec2; to: Vec2 }>;
 	parent: SVGElement;
@@ -92,6 +113,7 @@ export interface AngleDimensionVisualOptions {
 	delta: number;
 	rScreen: number;
 	label: string;
+	below?: string;
 	isSelected?: boolean;
 	constraintId?: string;
 	extensionLines?: Array<{ angle: number; pA: Vec2; pB: Vec2 }>;
@@ -232,7 +254,69 @@ export function distanceToLinearDimensionVisual(screen: Vec2, d1: Vec2, d2: Vec2
 	return minDist;
 }
 
-function normalizeReadableAngle(angle: number): number {
+/** Room for the text of a label, from its length: there may be no page to measure it on. */
+export const labelWidth = (label: string, below = '') => Math.max(label.length, below.length) * 7.5;
+
+/** The box around the text of a label, and around the second one under the line if there is one. */
+export function labelFootprint(
+	center: Vec2,
+	angle: number,
+	label: string,
+	below?: string,
+	width = labelWidth(label, below) + 4
+): DimensionFootprint['label'] {
+	if (!below) return { center, angle, size: new Vec2(width, DIMENSION_LABEL_HEIGHT_PX) };
+	const down = new Vec2(-Math.sin(angle), Math.cos(angle));
+	return {
+		center: center.clone().addScaledVector(down, DIMENSION_BELOW_OFFSET_PX / 2),
+		angle,
+		size: new Vec2(width, DIMENSION_LABEL_HEIGHT_PX + DIMENSION_BELOW_OFFSET_PX),
+	};
+}
+
+const DIMENSION_LABEL_HEIGHT_PX = 15;
+
+/** The same places as in renderLinearDimensionVisual. */
+export function linearDimensionFootprint({
+	d1,
+	d2,
+	label,
+	below,
+	extensionLines = [],
+	labelPosition = 0.5,
+}: Pick<
+	LinearDimensionVisualOptions,
+	'd1' | 'd2' | 'label' | 'below' | 'extensionLines' | 'labelPosition'
+>): DimensionFootprint {
+	const length = d1.distanceTo(d2);
+	const angle = normalizeReadableAngle(length > 1e-4 ? Math.atan2(d2.y - d1.y, d2.x - d1.x) : 0);
+	const anchor = d1.clone().lerp(d2, labelPosition);
+	const lines: Array<[Vec2, Vec2]> = [[d1, d2]];
+	if (length > 1e-4) {
+		const u = new Vec2().subVectors(d2, d1).multiplyScalar(1 / length);
+		const tail = length < 40 ? DIMENSION_EXTERNAL_ARROW_TAIL_PX : 0;
+		const overhang = Math.max(12, labelWidth(label, below) / 2) + 6;
+		const before = Math.max(tail, labelPosition < 0 ? overhang - labelPosition * length : 0);
+		const after = Math.max(tail, labelPosition > 1 ? overhang + (labelPosition - 1) * length : 0);
+		if (before) lines.push([d1.clone().addScaledVector(u, -before), d1]);
+		if (after) lines.push([d2, d2.clone().addScaledVector(u, after)]);
+	}
+	return {
+		moves: 'across',
+		anchor,
+		span: [d1, d2],
+		lines,
+		extensions: extensionLines.map(({ from, to }) => [from, to]),
+		label: labelFootprint(
+			anchor.clone().add(new Vec2(Math.sin(angle), -Math.cos(angle)).multiplyScalar(8.5)),
+			angle,
+			label,
+			below
+		),
+	};
+}
+
+export function normalizeReadableAngle(angle: number): number {
 	if (angle > Math.PI / 2 - 1e-4) return angle - Math.PI;
 	if (angle <= -Math.PI / 2) return angle + Math.PI;
 	return angle;
@@ -249,6 +333,7 @@ export function renderLinearDimensionVisual(opts: LinearDimensionVisualOptions):
 		d1,
 		d2,
 		label,
+		below,
 		extensionLines,
 		arcExtensions,
 		parent,
@@ -349,7 +434,7 @@ export function renderLinearDimensionVisual(opts: LinearDimensionVisualOptions):
 	// Extend dimension line if text moved outside extension lines
 	if (screenDist > 1e-4 && (t < 0 || t > 1)) {
 		const u = new Vec2().subVectors(d2, d1).multiplyScalar(1 / screenDist);
-		const overhang = Math.max(12, (label.length * 7.5) / 2) + 6;
+		const overhang = Math.max(12, labelWidth(label, below) / 2) + 6;
 		if (t < 0) {
 			createSvgLine(basePos.clone().addScaledVector(u, -overhang), d1, lineAttrs, g);
 		} else if (t > 1) {
@@ -362,6 +447,7 @@ export function renderLinearDimensionVisual(opts: LinearDimensionVisualOptions):
 
 	renderDimensionLabel(g, textPos, label, color, 'linear', {
 		angleDeg,
+		below,
 	});
 }
 
@@ -416,7 +502,19 @@ export function renderAngleExtensionLines(
 }
 
 export function renderAngleDimensionVisual(opts: AngleDimensionVisualOptions): void {
-	const { parent, sCenter, a1, a2, delta, rScreen, label, isSelected = false, constraintId, extensionLines } = opts;
+	const {
+		parent,
+		sCenter,
+		a1,
+		a2,
+		delta,
+		rScreen,
+		label,
+		below,
+		isSelected = false,
+		constraintId,
+		extensionLines,
+	} = opts;
 
 	const g = createDimensionGroup(parent, constraintId);
 	const color = isSelected ? COLORS.selected : COLORS.primary;
@@ -476,10 +574,12 @@ export function renderAngleDimensionVisual(opts: AngleDimensionVisualOptions): v
 		const anchor = midPoint.clone().addScaledVector(uRad, 14);
 		createSvgLine(midPoint, anchor, { stroke: color, 'stroke-width': STROKE_WIDTH.dimension }, g);
 		const dirX = uRad.x >= 0 ? 1 : -1;
-		const shelfLen = label.length * 7.5 + 10;
+		const shelfLen = labelWidth(label, below) + 10;
 		const shelfEnd = new Vec2(anchor.x + dirX * shelfLen, anchor.y);
 		createSvgLine(anchor, shelfEnd, { stroke: color, 'stroke-width': STROKE_WIDTH.dimension }, g);
-		renderDimensionLabel(g, new Vec2(anchor.x + dirX * (shelfLen * 0.5), anchor.y - 8.5), label, color, 'angle');
+		renderDimensionLabel(g, new Vec2(anchor.x + dirX * (shelfLen * 0.5), anchor.y - 8.5), label, color, 'angle', {
+			below,
+		});
 	} else {
 		// Above arc on convex side
 		const textPos = midPoint.clone().addScaledVector(uRad, 8.5);
@@ -487,6 +587,7 @@ export function renderAngleDimensionVisual(opts: AngleDimensionVisualOptions): v
 		const textAngle = normalizeReadableAngle(Math.atan2(uTan.y, uTan.x));
 		renderDimensionLabel(g, textPos, label, color, 'angle', {
 			angleDeg: (textAngle * 180) / Math.PI,
+			below,
 		});
 	}
 }

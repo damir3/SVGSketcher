@@ -264,12 +264,13 @@ export function getCurveBounds(sketch: SketchDocument, curves: Iterable<ISketchP
 	return AABB.fromPoints(boxes.flatMap(box => (box ? [box.min, box.max] : [])));
 }
 
-export function getBoundingBox(sketch: SketchDocument): AABB | null {
-	if (sketch.points.size === 0 && sketch.images.size === 0) return null;
+export function getBoundingBox(sketch: SketchDocument, withImages = true): AABB | null {
+	const images = withImages ? [...sketch.images.values()] : [];
+	if (sketch.points.size === 0 && images.length === 0) return null;
 	const bounds = new AABB();
 
 	for (const p of sketch.points.values()) bounds.addPoint(p);
-	for (const image of sketch.images.values()) {
+	for (const image of images) {
 		const imageBounds = getImageBounds(image);
 		bounds.addPoint(imageBounds.min).addPoint(imageBounds.max);
 	}

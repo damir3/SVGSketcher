@@ -27,6 +27,8 @@ import {
 	EllipseAxisConstraint,
 	EllipticalArcEndpointsConstraint,
 	OffsetConstraint,
+	LeaderConstraint,
+	CenterLinesConstraint,
 	CircularPatternConstraint,
 	RectangularPatternConstraint,
 } from '../solver/constraints';
@@ -216,6 +218,18 @@ export function remapRoundConstraint(c: IConstraint, fromId: string, toId: strin
 		case 'radius':
 			data.circleId = replace(data.circleId);
 			break;
+		case 'leader':
+			data.targetId = replace(data.targetId);
+			// A circle has places by angle, and an arc by the part of its length.
+			data.along = type === 'arc' ? 0.5 : -Math.PI / 4;
+			break;
+		case 'center_mark':
+			data.targetId = replace(data.targetId);
+			break;
+		case 'centerline':
+			data.firstId = replace(data.firstId);
+			data.secondId = replace(data.secondId);
+			break;
 		case 'distance':
 			if (!data.circleIds) return;
 			data.circleIds = [replace(data.circleIds[0]), replace(data.circleIds[1])];
@@ -346,7 +360,11 @@ export function getConstraintsForEntity(sketch: SketchDocument, type: PrimitiveT
 		}
 		for (const c of sketch.constraints.values()) {
 			if (sketch.isSplineInternalConstraint(c)) continue;
-			if (c instanceof FixedConstraint || isPointOnCurveConstraint(c)) {
+			if (c instanceof LeaderConstraint) {
+				if (c.targetId === id) res.push(c);
+			} else if (c instanceof CenterLinesConstraint) {
+				if (c.entityIds.includes(id)) res.push(c);
+			} else if (c instanceof FixedConstraint || isPointOnCurveConstraint(c)) {
 				if (c.pointId === id) res.push(c);
 			} else if (c instanceof CoincidentConstraint || c instanceof SymmetryConstraint) {
 				if (c.p1Id === id || c.p2Id === id) res.push(c);

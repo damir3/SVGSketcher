@@ -2,6 +2,7 @@ import { getLoadedFont } from '../canvas/fonts';
 import { SketchDocument } from '../model/sketch';
 import { commandGuide } from './guide';
 import type { AutomationHost } from './host';
+import { loadImages } from './images';
 import { measureTargets } from './measure';
 import {
 	AgentError,
@@ -22,11 +23,15 @@ import {
 	type LengthUnit,
 	type MadeFile,
 	type MeasureTarget,
+	type PreviewOptions,
 	type ScreenshotOptions,
 	type SketchEdit,
 	type SketchOperation,
 	type SketchQuery,
+	textAligns,
+	textVerticals,
 } from './protocol';
+import { checkSketch } from './sketchCheck';
 import { checkFree, editSketch } from './sketchEdit';
 import { curveCount, degreesOfFreedom, isDimension, sketchReport, solverState } from './sketchReport';
 
@@ -80,7 +85,7 @@ function sketchQuery(params: unknown): SketchQuery {
 	const { include, ids } = read(params, ['include', 'ids']);
 	if (include !== undefined && !(Array.isArray(include) && include.every(name => oneOf(sketchSections, name))))
 		throw invalid(`include lists some of: ${sketchSections.join(', ')}.`);
-	if (ids !== undefined && !isIdList(ids)) throw invalid('ids lists IDs of curves and points.');
+	if (ids !== undefined && !isIdList(ids)) throw invalid('ids lists names and IDs of curves and points.');
 	return { include: include as SketchQuery['include'], ids: ids as string[] | undefined };
 }
 
@@ -91,10 +96,30 @@ function measureRequest(params: unknown): MeasureTarget[] {
 	return targets as MeasureTarget[];
 }
 
+function checkRequest(params: unknown): number | undefined {
+	const { near } = read(params, ['near']);
+	if (near !== undefined && !(Number.isFinite(near) && Number(near) > 0))
+		throw invalid('near is a number of millimeters over 0.');
+	return near as number | undefined;
+}
+
 /** What each operation takes, and what of it must be there. */
 const operationFields: Record<SketchOperation['op'], { known: string[]; needed: string[] }> = {
 	draw: { known: ['geometry', 'constraints'], needed: [] },
 	set_dimension: { known: ['id', 'expression'], needed: ['id', 'expression'] },
+	place_dimension: { known: ['id', 'at'], needed: ['id', 'at'] },
+	arrange_dimensions: { known: ['ids'], needed: [] },
+	label_dimension: { known: ['id', 'before', 'after', 'below'], needed: ['id'] },
+	add_leader: { known: ['to', 'text', 'below', 'touch', 'at', 'as'], needed: ['to', 'text'] },
+	add_center_marks: { known: ['ids', 'around', 'extend', 'as'], needed: ['ids'] },
+	add_centerline: { known: ['between', 'extend', 'as'], needed: ['between'] },
+	set_text: {
+		known: ['id', 'text', 'below', 'height', 'align', 'vertical', 'bold', 'italic', 'font'],
+		needed: ['id'],
+	},
+	place_image: { known: ['file', 'match', 'pixelsOf', 'at', 'width', 'angle', 'opacity'], needed: ['file'] },
+	set_image: { known: ['id', 'file', 'match', 'pixelsOf', 'at', 'width', 'angle', 'opacity'], needed: ['id'] },
+	rename: { known: ['id', 'to'], needed: ['id'] },
 	remove: { known: ['ids'], needed: ['ids'] },
 	trim: { known: ['curve', 'at', 'as'], needed: ['curve', 'at'] },
 	break: { known: ['curve', 'at', 'as'], needed: ['curve', 'at'] },
@@ -118,25 +143,52 @@ const isValue = (value: unknown) => isText(value) || Number.isFinite(value);
 const text = { fits: isText, what: 'text' };
 const value = { fits: isValue, what: 'a number, or an expression as text' };
 const yesOrNo = { fits: (entry: unknown) => typeof entry === 'boolean', what: 'true or false' };
-const idList = { fits: (entry: unknown) => isIdList(entry) && entry.length > 0, what: 'a list of IDs' };
+const idList = { fits: (entry: unknown) => isIdList(entry) && entry.length > 0, what: 'a list of names and IDs' };
 const direction = { fits: isFields, what: '{ "count", "distance", "along", "symmetric" }' };
+const words = { fits: (entry: unknown) => typeof entry === 'string', what: 'text' };
+const isPositive = (value: unknown) => Number.isFinite(value) && Number(value) > 0;
 const isPair = (value: unknown, fits: (entry: unknown) => boolean) =>
 	Array.isArray(value) && value.length === 2 && value.every(fits);
 const fieldChecks: Record<string, { fits(value: unknown): boolean; what: string }> = {
 	geometry: { fits: Array.isArray, what: 'a list of curves' },
 	constraints: { fits: Array.isArray, what: 'a list of relations' },
-	id: { fits: isText, what: 'an ID' },
+	id: { fits: isText, what: 'a name or an ID' },
 	ids: idList,
 	curves: idList,
 	type: { fits: value => oneOf(lineTypeNames, value), what: `one of ${lineTypeNames.join(', ')}` },
 	name: text,
 	to: text,
 	as: text,
-	comment: { fits: value => typeof value === 'string', what: 'text' },
+	comment: words,
 	expression: value,
 	curve: { fits: isText, what: 'the name or the ID of a curve' },
 	line: { fits: isText, what: 'the name or the ID of a line, or x or y' },
 	at: { fits: isPlace, what: '[x, y]' },
+	touch: { fits: isPlace, what: '[x, y], a place on the curve' },
+	text,
+	around: { fits: isText, what: 'the name or the ID of a point or a round curve' },
+	between: { fits: value => isPair(value, isText), what: 'two round curves or points, or two lines' },
+	extend: { fits: value => Number.isFinite(value) && Number(value) >= 0, what: 'a number of millimeters from 0' },
+	before: words,
+	after: words,
+	below: words,
+	font: text,
+	height: { fits: value => Number.isFinite(value) && Number(value) > 0, what: 'a number of millimeters over 0' },
+	align: { fits: value => oneOf(textAligns, value), what: `one of ${textAligns.join(', ')}` },
+	vertical: { fits: value => oneOf(textVerticals, value), what: `one of ${textVerticals.join(', ')}` },
+	file: {
+		fits: value => isFields(value) && isText(value.name) && isText(value.data),
+		what: 'the image, as its name and its data in base64',
+	},
+	match: {
+		fits: value => isPair(value, entry => isFields(entry) && isPlace(entry.pixel) && isPlace(entry.at)),
+		what: 'two places of the image: [{ "pixel": [px, py], "at": [x, y] }, { … }]',
+	},
+	pixelsOf: { fits: value => isPair(value, isPositive), what: '[width, height] in pixels' },
+	width: { fits: isPositive, what: 'a number of millimeters over 0' },
+	opacity: { fits: value => Number.isFinite(value) && Number(value) >= 0 && Number(value) <= 1, what: 'from 0 to 1' },
+	bold: yesOrNo,
+	italic: yesOrNo,
 	move: { fits: isPlace, what: '[dx, dy]' },
 	end: { fits: value => value === 'start' || value === 'end', what: 'start or end' },
 	corners: {
@@ -176,23 +228,29 @@ function operation(value: unknown, index: number): SketchOperation {
 	}
 	const missing = needed.find(key => value[key] === undefined);
 	if (missing) throw wrong(`${op} needs ${missing}: ${fieldChecks[missing].what}.`);
+	if ((op === 'place_image' || op === 'set_image') && !Number.isFinite(value.angle ?? 0))
+		throw wrong('angle is a number of degrees.');
 	if (op === 'draw' && !value.geometry && !value.constraints) throw wrong('draw needs geometry or constraints.');
 	return value as SketchOperation;
 }
 
 function editRequest(params: unknown): SketchEdit {
-	const fields = read(params, ['expectedVersion', 'label', 'operations', 'dryRun']);
+	const fields = read(params, ['expectedVersion', 'label', 'operations', 'dryRun', 'picture']);
 	const { expectedVersion, label, operations } = fields;
 	if (!isText(expectedVersion))
 		throw invalid('expectedVersion is the version from get_sketch, get_status or the last edit.');
 	if (!isText(label)) throw invalid('label says what the edit is, for the user.');
 	if (!Array.isArray(operations) || !operations.length || operations.length > maxOperations)
 		throw invalid(`operations has 1 to ${maxOperations} of them.`);
+	const dryRun = flag(fields, 'dryRun', false);
+	const picture = previewRequest(fields.picture);
+	if (picture && !dryRun) throw invalid('picture is for dryRun. Of an edit that is made, take a screenshot.');
 	return {
 		expectedVersion,
 		label: label.trim().slice(0, labelLimit),
 		operations: operations.map(operation),
-		dryRun: flag(fields, 'dryRun', false),
+		dryRun,
+		...(picture ? { picture } : {}),
 	};
 }
 
@@ -234,8 +292,17 @@ function exportRequest(params: unknown): ExportRequest {
 	};
 }
 
+const screenshotFields = ['view', 'area', 'maxSize', 'dimensions', 'constraints', 'grid', 'images'];
+
+/** True takes a picture as it comes. */
+function previewRequest(value: unknown): PreviewOptions | undefined {
+	if (value === undefined || value === false) return;
+	const { highlight, ...fields } = read(value === true ? {} : value, [...screenshotFields, 'highlight']);
+	return { ...screenshotRequest(fields), highlight: flag({ highlight }, 'highlight', true) };
+}
+
 function screenshotRequest(params: unknown): ScreenshotOptions {
-	const fields = read(params, ['view', 'area', 'maxSize', 'dimensions', 'constraints', 'grid']);
+	const fields = read(params, screenshotFields);
 	const { view = 'fit', area, maxSize = 1024 } = fields;
 	if (view !== 'current' && view !== 'fit') throw invalid('view is current or fit.');
 	if (!Number.isInteger(maxSize) || Number(maxSize) < 64 || Number(maxSize) > 2048)
@@ -253,6 +320,7 @@ function screenshotRequest(params: unknown): ScreenshotOptions {
 		dimensions: flag(fields, 'dimensions', true),
 		constraints: flag(fields, 'constraints', false),
 		grid: flag(fields, 'grid', false),
+		images: flag(fields, 'images', true),
 	};
 }
 
@@ -400,8 +468,20 @@ export function createCommands(
 			return { name: host.name(), version: revision.version, ...sketchReport(settled(), query) };
 		},
 		measure: params => measureTargets(settled(), measureRequest(params)),
+		check: params => ({ version: revision.version, ...checkSketch(settled(), checkRequest(params)) }),
 		describeCommands: () => commandGuide,
-		edit: (params, signal) => editSketch(host, editRequest(params), signal),
+		edit: async (params, signal) => {
+			const request = editRequest(params);
+			const pictures = await loadImages(host, request.operations);
+			let kept = false;
+			try {
+				const result = await editSketch(host, request, signal, pictures);
+				kept = !request.dryRun;
+				return result;
+			} finally {
+				if (!kept) for (const picture of pictures.values()) picture.discard();
+			}
+		},
 		history: (params, signal) => restore(historyRequest(params), signal),
 		newSketch: (_params, signal) => {
 			checkFree(host, signal);
@@ -415,6 +495,9 @@ export function createCommands(
 			made(settled().exportSVG(host.viewportState(), pixelsPerMillimeter), {
 				sketch: host.name(),
 				version: revision.version,
+				...(sketch.images.size
+					? { imagesByName: [...new Set([...sketch.images.values()].map(({ fileName }) => fileName))] }
+					: {}),
 				...fontsReplaced(sketch),
 			}),
 		exportDrawing: params => exportDrawing(exportRequest(params)),

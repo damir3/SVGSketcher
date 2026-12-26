@@ -74,8 +74,13 @@ function ownCurve(sketch: SketchDocument, builder: SketchBuilder, ref: unknown):
 
 /** Curves and points of the sketch itself. The name of a shape stands for all of its curves. */
 function ownObjects(sketch: SketchDocument, builder: SketchBuilder, refs: readonly string[], texts = false): string[] {
-	const isText = (ref: string) => texts && sketch.texts.has(ref);
-	const ids = [...new Set([...refs.filter(isText), ...builder.objects(refs.filter(ref => !isText(ref)))])];
+	const isText = (ref: string) => texts && sketch.texts.has(builder.known(ref));
+	const ids = [
+		...new Set([
+			...refs.filter(isText).map(ref => builder.known(ref)),
+			...builder.objects(refs.filter(ref => !isText(ref))),
+		]),
+	];
 	const other = ids.find(id => !sketch.hasOwnPrimitive(id) && !isText(id));
 	if (other !== undefined) throw new Error(`${other} cannot be changed or copied: it is not a curve or a point.`);
 	return ids;
@@ -430,7 +435,7 @@ function namePattern(
 		const made = createdEntityIds.filter(({ type }) => (type === 'point') === points).map(({ id }) => id);
 		builder.nameParts(`${as}.${index + 1}`, made);
 	});
-	builder.nameConstraint(as, pattern.id);
+	builder.nameOther(as, pattern.id);
 }
 
 function circularPattern(
@@ -551,6 +556,9 @@ export function modify(sketch: SketchDocument, builder: SketchBuilder, operation
 	const { op } = operation;
 	const matters = (constraint: IConstraint) =>
 		isDimension(constraint) ||
+		constraint.type === 'leader' ||
+		constraint.type === 'center_mark' ||
+		constraint.type === 'centerline' ||
 		constraint.type.endsWith('_pattern') ||
 		(op === 'transform' && !ownConstraints.has(constraint.type) && !sketch.isSplineInternalConstraint(constraint));
 	const before = [...sketch.constraints.values()]

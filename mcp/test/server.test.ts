@@ -13,7 +13,7 @@ const status: AgentStatus = {
 	tabVisible: false,
 };
 const changing = ['edit_sketch', 'export_drawing', 'new_sketch', 'open_file', 'save_copy', 'undo_redo'];
-const reading = ['describe_commands', 'get_sketch', 'get_status', 'measure', 'screenshot'];
+const reading = ['check_sketch', 'describe_commands', 'get_sketch', 'get_status', 'measure', 'screenshot'];
 
 test('a client connects a tab with the link and sees the sketch', async context => {
 	const file = pairingFile(context);
@@ -42,7 +42,7 @@ test('a client connects a tab with the link and sees the sketch', async context 
 	const { image, value } = await call('screenshot', { view: 'current', maxSize: 640 });
 	assert.deepEqual(image, { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' });
 	assert.deepEqual(value, { width: 640, height: 480 });
-	assert.deepEqual(asked, [['status', undefined], ['screenshot', { view: 'current', maxSize: 640, dimensions: true, constraints: false, grid: false }]]);
+	assert.deepEqual(asked, [['status', undefined], ['screenshot', { view: 'current', maxSize: 640, dimensions: true, constraints: false, grid: false, images: true }]]);
 });
 
 test('what the tools are asked reaches the tab as it was given', async context => {
@@ -159,4 +159,63 @@ test('files go through the server, in the allowed folders only', async context =
 	assert.equal((await call('save_copy', { path: 'copy.svg', overwrite: true })).isError, false);
 	assert.deepEqual(readdirSync(folder).sort(), ['copy.svg', 'out.DXF', 'out.svg', 'plate.dxf']);
 	assert.deepEqual((await call('get_status')).value.folders, [folder]);
+});
+
+test('an edit that is only tried comes with its picture', async context => {
+	const file = pairingFile(context);
+	const { call } = await launch(context, ['--pairing', file]);
+	const asked: unknown[] = [];
+	const tab = await FakeTab.open(readPairing(file)!, (_command, params) => {
+		asked.push(params);
+		return { dryRun: true, version: 'tab-3', picture: { data: 'iVBORw0KGgo=', width: 640, height: 480 } };
+	});
+	context.after(() => tab.socket.terminate());
+	await tab.welcomed();
+	const edit = { expectedVersion: 'tab-3', label: 'Try', operations: [{ op: 'remove', ids: ['Line-1'] }], dryRun: true };
+	const { image, value } = await call('edit_sketch', { ...edit, picture: { maxSize: 640 } });
+	assert.deepEqual(image, { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' });
+	assert.deepEqual(value, { dryRun: true, version: 'tab-3', picture: { width: 640, height: 480 } });
+	await call('edit_sketch', { ...edit, picture: true });
+	const picture = { view: 'fit', maxSize: 640, dimensions: true, constraints: false, grid: false, images: true, highlight: true };
+	assert.deepEqual(asked, [{ ...edit, picture }, { ...edit, picture: true }]);
+});
+
+test('rename passes through with a new name, and without one', async context => {
+	const file = pairingFile(context);
+	const { call } = await launch(context, ['--pairing', file]);
+	const asked: unknown[] = [];
+	const tab = await FakeTab.open(readPairing(file)!, (_command, params) => {
+		asked.push((params as { operations: unknown }).operations);
+		return { version: 'tab-4' };
+	});
+	context.after(() => tab.socket.terminate());
+	await tab.welcomed();
+	const operations = [{ op: 'rename', id: 'Line-1', to: 'Нижняя кромка' }, { op: 'rename', id: 'hole' }];
+	assert.equal((await call('edit_sketch', { expectedVersion: 'tab-3', label: 'Name', operations })).isError, false);
+	assert.deepEqual(asked, [operations]);
+});
+
+test('the file of an image goes to the tab with the edit', async context => {
+	const file = pairingFile(context);
+	const folder = join(realpathSync(join(file, '..')), 'pictures');
+	mkdirSync(folder);
+	const bytes = Buffer.from([137, 80, 78, 71, 0, 255]);
+	writeFileSync(join(folder, 'plan.PNG'), bytes);
+	writeFileSync(join(folder, 'notes.txt'), 'private');
+	const { call } = await launch(context, ['--pairing', file, '--root', folder]);
+	const tab = await FakeTab.open(readPairing(file)!, (_command, params) => ({ operations: (params as { operations: unknown }).operations }));
+	context.after(() => tab.socket.terminate());
+	await tab.welcomed();
+	const edit = (...operations: unknown[]) => call('edit_sketch', { expectedVersion: 'a-1', label: 'Underlay', operations });
+	const match = [{ pixel: [0, 0], at: [0, 0] }, { pixel: [100, 0], at: [50, 0] }];
+	const sent = { name: 'plan.PNG', data: bytes.toString('base64') };
+	assert.deepEqual((await edit({ op: 'place_image', path: 'plan.PNG', match }, { op: 'set_image', id: 'Image-1', opacity: 0.3 })).value, {
+		operations: [{ op: 'place_image', match, file: sent }, { op: 'set_image', id: 'Image-1', opacity: 0.3 }],
+	});
+	const asked = tab.received.length;
+	for (const [path, error] of [['notes.txt', 'invalid_request'], ['none.png', 'not_found'], ['../plan.png', 'not_allowed']]) {
+		const { isError, value } = await edit({ op: 'place_image', path, width: 5 });
+		assert.deepEqual([isError, value.error], [true, error]);
+	}
+	assert.equal(tab.received.length, asked);
 });

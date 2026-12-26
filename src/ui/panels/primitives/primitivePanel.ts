@@ -44,7 +44,7 @@ export class PrimitivePanel implements IPrimitivePanel {
 				? '<strong>Origin</strong>'
 				: `<button type="button" class="constraint-entity-chip" data-entity-id="${id}" data-entity-type="point" title="Switch to ${id}">
 						<span class="chip-icon">${context.getIcon?.('point') ?? ''}</span>
-						<span>${id}</span>
+						<span>${context.sketch.displayName(id)}</span>
 					</button>`;
 		return `
 			<div class="inspector-param-row">
@@ -104,7 +104,7 @@ export class PrimitivePanel implements IPrimitivePanel {
 			<div class="inspector-card">
 				<div class="inspector-card-title">
 					${iconHtml ? `<span class="panel-card-icon">${iconHtml}</span>` : ''}
-					<span>${title}</span>
+					${context.nameTitle?.render() ?? `<span>${title}</span>`}
 				</div>
 				${fieldsHtml}
 				${rowsHtml}
@@ -114,6 +114,7 @@ export class PrimitivePanel implements IPrimitivePanel {
 	}
 
 	bindEvents(container: HTMLElement, context: InspectorContext): void {
+		context.nameTitle?.bind(container);
 		const fields = this.options.fields ?? [];
 		for (const f of fields) {
 			if (f.onCommit) {

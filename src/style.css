@@ -497,6 +497,7 @@ body {
 /* CAD Canvas Primitives Cursor & Highlighting */
 #cad-svg .sketch-entity,
 #cad-svg .dimension-item,
+#cad-svg .center-line-item,
 #cad-svg .constraint-badge,
 #cad-svg * {
 	cursor: inherit;
@@ -651,6 +652,7 @@ body {
 }
 
 /* Hover highlighting on dimension annotations (Select mode) */
+#cad-svg:not(.is-dragging) .center-line-item.select-hover line,
 #cad-svg:not(.is-dragging) .dimension-item.select-hover line,
 #cad-svg:not(.is-dragging) .dimension-item.select-hover path {
 	stroke: var(--canvas-primary) !important;
@@ -721,6 +723,7 @@ body {
 	fill: var(--canvas-delete) !important;
 }
 
+#cad-svg.tool-delete .center-line-item.delete-hover line,
 #cad-svg.tool-delete .dimension-item.delete-hover line,
 #cad-svg.tool-delete .dimension-item.delete-hover path {
 	stroke: var(--canvas-delete) !important;
@@ -1022,6 +1025,63 @@ body {
 	border-color: var(--cad-red-border);
 }
 
+/* The name of the selected primitive, in the title of its card. */
+.inspector-name {
+	min-width: 0;
+	margin: -3px -5px;
+	padding: 2px 4px;
+	overflow: hidden;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	background: none;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	cursor: text;
+}
+
+.inspector-name:hover,
+.inspector-name:focus-visible {
+	background-color: var(--bg-surface);
+	border-color: var(--border-color);
+}
+
+.inspector-name.hidden,
+.inspector-name.hidden + .inspector-name-id {
+	display: none;
+}
+
+.inspector-name-id {
+	flex-shrink: 0;
+	margin-left: 4px;
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--text-secondary);
+}
+
+/* As high as the title, so that nothing moves when it opens. */
+.inspector-name-editor {
+	flex: 1;
+	width: auto;
+	height: 26px;
+	margin-block: -6px;
+}
+
+.inspector-name-editor .inspector-dim-input {
+	width: 100%;
+	text-align: left;
+}
+
+.inspector-name-editor .inspector-name-error {
+	height: auto;
+	min-height: 24px;
+	padding-block: 4px;
+	font-family: inherit;
+	white-space: normal;
+}
+
 /* Inspector Constraints Section */
 .inspector-divider {
 	height: 1px;
@@ -1211,6 +1271,10 @@ body {
 }
 
 .tree-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font-size: 12px;
 	font-weight: 600;
 	color: var(--text-primary);
@@ -1801,6 +1865,8 @@ body {
 }
 
 .panel-card-title {
+	flex: 1;
+	min-width: 0;
 	display: flex;
 	align-items: center;
 	gap: 6px;

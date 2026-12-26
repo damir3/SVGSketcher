@@ -1,6 +1,13 @@
 import { measure } from '../../math/measurement';
 import type { ReferenceMeasurement } from '../../kernel/inspectionTypes';
-import { formatDimensionValue, renderAngleDimensionVisual } from '../../canvas/dimensionGeometry';
+import {
+	type DimensionFootprint,
+	labelFootprint,
+	labelWidth,
+	normalizeReadableAngle,
+	formatDimensionValue,
+	renderAngleDimensionVisual,
+} from '../../canvas/dimensionGeometry';
 import type { SketchDocument } from '../../model/sketch';
 import type { Viewport } from '../../canvas/viewport';
 import type { JacobianEntry } from '../types';
@@ -258,6 +265,44 @@ export class AngleConstraint extends BaseConstraint {
 		return { p1, p2, p3, p4, sCenter, a1, a2, delta, rScreen, midAngle, midPoint };
 	}
 
+	private dimensionText(): string {
+		return this.captioned(`${formatDimensionValue(this.targetAngle, 1)}°`);
+	}
+
+	/** Moves the arc to a distance from the vertex. Unlike moveLabelTo, it never turns to another angle of the lines. */
+	moveArcTo(screen: Vec2, sketch: SketchDocument, viewport: Viewport): void {
+		const layout = this.computeScreenArcLayout(sketch, viewport);
+		if (layout) this.arcRadius = Math.max(10, screen.distanceTo(layout.sCenter) / viewport.zoom);
+	}
+
+	getFootprint(sketch: SketchDocument, viewport: Viewport): DimensionFootprint | null {
+		const layout = this.computeScreenArcLayout(sketch, viewport);
+		if (!layout) return null;
+		const { sCenter, a1, delta, rScreen, midAngle, midPoint } = layout;
+		const at = (part: number, radius = rScreen) => Vec2.fromPolar(radius, a1 + delta * part).add(sCenter);
+		const text = this.dimensionText();
+		const below = this.caption?.below;
+		const out = Vec2.fromPolar(1, midAngle);
+		const lines = [0, 1, 2, 3].map((part): [Vec2, Vec2] => [at(part / 4), at((part + 1) / 4)]);
+		// A small angle has its text on a shelf.
+		const shelf = rScreen * Math.abs(delta) < 26;
+		let center = midPoint.clone().addScaledVector(out, 8.5);
+		if (shelf) {
+			const start = midPoint.clone().addScaledVector(out, 14);
+			const end = new Vec2(start.x + (out.x >= 0 ? 1 : -1) * (labelWidth(text, below) + 10), start.y);
+			lines.push([midPoint, start], [start, end]);
+			center = new Vec2((start.x + end.x) / 2, start.y - 8.5);
+		}
+		return {
+			moves: 'outwards',
+			anchor: midPoint,
+			center: sCenter,
+			lines,
+			extensions: [0, 1].map((part): [Vec2, Vec2] => [sCenter, at(part, rScreen + 8)]),
+			label: labelFootprint(center, shelf ? 0 : normalizeReadableAngle(Math.atan2(out.x, -out.y)), text, below),
+		};
+	}
+
 	getLabelScreenPos(sketch: SketchDocument, viewport: Viewport): Vec2 | null {
 		return this.computeScreenArcLayout(sketch, viewport)?.midPoint ?? null;
 	}
@@ -285,7 +330,6 @@ export class AngleConstraint extends BaseConstraint {
 		addExt(this.line1Id, this.l1P1, this.l1P2, a1, p1, p2);
 		addExt(this.line2Id, this.l2P1, this.l2P2, a2, p3, p4);
 
-		const prefix = this.expression ? 'fx: ' : '';
 		renderAngleDimensionVisual({
 			parent: ctx.targetGroup,
 			sCenter,
@@ -293,9 +337,8 @@ export class AngleConstraint extends BaseConstraint {
 			a2,
 			delta,
 			rScreen,
-			label: this.isReference
-				? `(${formatDimensionValue(this.targetAngle, 1)}°)`
-				: `${prefix}${formatDimensionValue(this.targetAngle, 1)}°`,
+			label: this.dimensionText(),
+			below: this.caption?.below,
 			isSelected: ctx.isSelected,
 			constraintId: this.id,
 			extensionLines,

@@ -580,7 +580,7 @@ function replaceSplineWithInterval(
 	if (subSegments.length === 0) return;
 
 	if (originalSpline.splineType === 'control') {
-		buildControlSplineInterval(
+		const piece = buildControlSplineInterval(
 			sketch,
 			originalSpline.pointIds,
 			subSegments,
@@ -588,6 +588,7 @@ function replaceSplineWithInterval(
 			endPointId,
 			originalSpline.isConstruction
 		);
+		sketch.passName(originalSpline.id, piece?.id);
 		return;
 	}
 
@@ -615,7 +616,15 @@ function replaceSplineWithInterval(
 	}
 
 	if (cleanPtIds.length >= 2 && originalSpline.splineType === 'fit') {
-		sketch.addFitSpline(cleanPtIds, undefined, originalSpline.isConstruction, undefined, false, cleanHandles);
+		const piece = sketch.addFitSpline(
+			cleanPtIds,
+			undefined,
+			originalSpline.isConstruction,
+			undefined,
+			false,
+			cleanHandles
+		);
+		sketch.passName(originalSpline.id, piece.id);
 	}
 }
 
@@ -690,6 +699,7 @@ function splitCircle(sketch: SketchDocument, curve: GeoCircle, arcs: SketchArc[]
 			continue;
 		remapRoundConstraint(c, curve.id, arcs[0].id, 'arc');
 	}
+	sketch.passName(curve.id, arcs[0].id);
 	sketch.removeEntity(curve.id);
 }
 
@@ -827,7 +837,7 @@ function executeSplitOperation(sketch: SketchDocument, candidate: TrimCandidate,
 		const pA = cutPoint(uA, candidate.startCuttingCurveId, candidate.startCuttingCurveType);
 		const pB = cutPoint(uB, candidate.endCuttingCurveId, candidate.endCuttingCurveType);
 
-		sketch.addEllipticalArc(
+		const first = sketch.addEllipticalArc(
 			ellipse.centerId,
 			ellipse.majorAxisPointId,
 			ellipse.minorAxisPointId,
@@ -847,6 +857,7 @@ function executeSplitOperation(sketch: SketchDocument, candidate: TrimCandidate,
 				ellipse.isConstruction
 			);
 		}
+		sketch.passName(ellipse.id, first.id);
 		sketch.removeEntity(ellipse.id);
 	} else if (curve.type === 'elliptical_arc') {
 		const arc = sketch.ellipticalArcs.get(curve.id);
@@ -858,7 +869,7 @@ function executeSplitOperation(sketch: SketchDocument, candidate: TrimCandidate,
 		}
 
 		for (const [, , s, e] of split) {
-			sketch.addEllipticalArc(
+			const piece = sketch.addEllipticalArc(
 				arc.centerId,
 				arc.majorAxisPointId,
 				arc.minorAxisPointId,
@@ -867,6 +878,8 @@ function executeSplitOperation(sketch: SketchDocument, candidate: TrimCandidate,
 				arc.clockwise,
 				arc.isConstruction
 			);
+			// The first one takes it.
+			sketch.passName(arc.id, piece.id);
 		}
 		sketch.removeEntity(arc.id);
 	} else if (curve.type === 'spline') {

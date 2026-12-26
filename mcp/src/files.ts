@@ -7,6 +7,7 @@ import { AgentError, maxFileSize } from '../../src/automation/protocol';
 
 export const sketchExtensions = ['.svg'] as const;
 export const drawingExtensions = ['.svg', '.dxf'] as const;
+export const imageExtensions = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif', '.svg'] as const;
 
 const listedFiles = 20;
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;

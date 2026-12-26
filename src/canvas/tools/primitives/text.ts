@@ -3,6 +3,7 @@ import type { ToolMouseEvent, ToolRenderContext } from '../types';
 import { Vec2 } from '../../../math/vector';
 import type { IToolPanel } from '../../../ui/panels/tools/types';
 import type { SketchText, TextPathTargetType } from '../../../model/primitives/text';
+import { createTextFrame } from '../../../model/textFrames';
 import { COLORS } from '../../styles';
 import {
 	createSvgElement,
@@ -310,25 +311,7 @@ export class TextTool extends BaseTool {
 	}
 
 	private createTextRectangle(sketch: typeof this.ctx.sketch, min: Vec2, max: Vec2) {
-		// Corner order: TL, TR, BR, BL in CAD Y-up coordinates
-		const p0 = sketch.addPoint(new Vec2(min.x, max.y), false);
-		const p1 = sketch.addPoint(max, false);
-		const p2 = sketch.addPoint(new Vec2(max.x, min.y), false);
-		const p3 = sketch.addPoint(min, false);
-
-		const l0 = sketch.addLine(p0.id, p1.id, 'construction');
-		const l1 = sketch.addLine(p1.id, p2.id, 'construction');
-		const l2 = sketch.addLine(p2.id, p3.id, 'construction');
-		const l3 = sketch.addLine(p3.id, p0.id, 'construction');
-
-		sketch.addParallelConstraint(l0.id, l2.id);
-		sketch.addParallelConstraint(l1.id, l3.id);
-		sketch.addPerpendicularConstraint(l0.id, l1.id);
-
-		return {
-			rectanglePointIds: [p0.id, p1.id, p2.id, p3.id] as [string, string, string, string],
-			rectangleLineIds: [l0.id, l1.id, l2.id, l3.id] as [string, string, string, string],
-		};
+		return createTextFrame(sketch, [new Vec2(min.x, max.y), max, new Vec2(max.x, min.y), min]);
 	}
 
 	private commitRectangle(secondPos: Vec2): void {

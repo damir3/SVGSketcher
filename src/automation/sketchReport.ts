@@ -1,12 +1,24 @@
 import { AABB } from '../math/aabb';
 import { regionsContainingPoint, findSketchRegions, pointInRegion, type SketchRegion } from '../math/regions';
 import { Vec2, type XY } from '../math/vector';
+import { labelPlace } from './dimensionLayout';
+import type { SketchImage } from '../model/image';
 import type { ISketchPrimitive } from '../model/primitives';
 import { getCurveBounds } from '../model/selection';
+import type { SketchText } from '../model/primitives/text';
 import type { SketchDocument } from '../model/sketch';
-import { CircularPatternConstraint, RectangularPatternConstraint } from '../solver/constraints';
+import { allFrameParts, isFrameConstraint, looseFrameFreedom } from '../model/textFrames';
+import {
+	CenterLinesConstraint,
+	CenterlineConstraint,
+	CenterMarkConstraint,
+	CircularPatternConstraint,
+	LeaderConstraint,
+	RectangularPatternConstraint,
+} from '../solver/constraints';
 import type { IConstraint } from '../solver/types';
 import { sketchSections, type Coordinates, type SketchQuery } from './protocol';
+import { curvesOf, resolve } from './references';
 
 type Report = Record<string, unknown>;
 
@@ -76,9 +88,13 @@ export function regionAt(sketch: SketchDocument, point: Vec2): SketchRegion | un
 	return regions[regionsContainingPoint(point, regions).indexOf(true)];
 }
 
-/** Handles of a spline are drawn as lines, but belong to the spline. */
+/** Handles of a spline are drawn as lines, but belong to the spline. So do the lines around a text. */
 export function isDrawnCurve(sketch: SketchDocument, primitive: ISketchPrimitive): boolean {
-	return primitive.type !== 'line' || !sketch.isSplineHandleLine(primitive.id);
+	const { type, id } = primitive;
+	return (
+		type !== 'line' ||
+		!(sketch.isSplineHandleLine(id) || [...sketch.texts.values()].some(text => text.rectangleLineIds?.includes(id)))
+	);
 }
 
 export function curveCount(sketch: SketchDocument): number {
@@ -99,9 +115,21 @@ function lineType(sketch: SketchDocument, { id }: ISketchPrimitive): Report {
 	return type === 'solid' ? {} : { lineType: type };
 }
 
+/** The name of a shape stands for all of its curves. */
+function idsOf(sketch: SketchDocument, ref: string): string[] {
+	const id = resolve(sketch, ref);
+	return id === undefined ? [ref, ...curvesOf(sketch, ref)] : [id];
+}
+
+/** What stands for something in an edit: its ID, and its name if it has one. */
+export function known(sketch: SketchDocument, id: string): Report {
+	const name = sketch.getName(id);
+	return name === undefined ? { id } : { id, name };
+}
+
 function curveReport(sketch: SketchDocument, curve: ISketchPrimitive): Report {
 	const { id, type } = curve;
-	const point = (pointId: string) => ({ id: pointId, at: place(sketch.getPoint(pointId)!) });
+	const point = (pointId: string) => ({ ...known(sketch, pointId), at: place(sketch.getPoint(pointId)!) });
 	const shape = (): Report => {
 		const line = sketch.lines.get(id);
 		if (line) return { start: point(line.p1Id), end: point(line.p2Id) };
@@ -143,7 +171,7 @@ function curveReport(sketch: SketchDocument, curve: ISketchPrimitive): Report {
 	};
 	const held = sketch.lastSolverResult?.constrainedParams;
 	return {
-		id,
+		...known(sketch, id),
 		type,
 		...shape(),
 		...lineType(sketch, curve),
@@ -159,8 +187,8 @@ export function dimensionValue(constraint: IConstraint): number | undefined {
 		: value;
 }
 
-function dimensionReport(constraint: IConstraint): Report {
-	const { id, type, entityIds, expression, isReference } = constraint;
+function dimensionReport(sketch: SketchDocument, constraint: IConstraint): Report {
+	const { id, type, entityIds, expression, isReference, caption } = constraint;
 	const orientation = 'orientation' in constraint ? constraint.orientation : undefined;
 	const shown =
 		'displayMode' in constraint && constraint.displayMode === 'diameter'
@@ -168,22 +196,74 @@ function dimensionReport(constraint: IConstraint): Report {
 			: type === 'distance' && (orientation === 'horizontal' || orientation === 'vertical')
 				? `${orientation}_distance`
 				: type;
+	const at = labelPlace(sketch, constraint);
 	return {
-		id,
+		...known(sketch, id),
 		type: shown,
 		of: entityIds,
 		value: round(dimensionValue(constraint)!),
 		...(expression ? { expression } : {}),
 		...(isReference ? { measuresOnly: true } : {}),
+		...caption,
+		...(at ? { label: place(at) } : {}),
+	};
+}
+
+function leaderReport(sketch: SketchDocument, leader: LeaderConstraint): Report {
+	const { id, targetId, text, below } = leader;
+	const [tip, at] = [leader.getTip(sketch), labelPlace(sketch, leader)];
+	return {
+		...known(sketch, id),
+		to: targetId,
+		text,
+		...(below ? { below } : {}),
+		...(tip ? { touches: place(tip) } : {}),
+		...(at ? { label: place(at) } : {}),
+	};
+}
+
+function centerMarkReport(sketch: SketchDocument, { id, targetId, aroundId, extend }: CenterMarkConstraint): Report {
+	return { ...known(sketch, id), of: targetId, ...(aroundId ? { around: aroundId } : {}), extend: round(extend) };
+}
+
+function centerlineReport(sketch: SketchDocument, axis: CenterlineConstraint): Report {
+	const [stroke] = axis.getStrokes(sketch);
+	return {
+		...known(sketch, axis.id),
+		between: [axis.firstId, axis.secondId],
+		extend: round(axis.extend),
+		...(stroke ? { from: place(stroke[0]), to: place(stroke[1]) } : {}),
+	};
+}
+
+function textReport(sketch: SketchDocument, entry: SketchText): Report {
+	const { id, text, fontFamily, height, bold, italic, alignment, rectanglePointIds } = entry;
+	const [topLeft, topRight] = entry.getRectangleCorners(sketch) ?? [];
+	const angle = topLeft && topRight ? round((topLeft.angleToPoint(topRight) * 180) / Math.PI) : 0;
+	return {
+		...known(sketch, id),
+		text,
+		fontFamily,
+		height: round(height),
+		align: alignment,
+		...(bold ? { bold } : {}),
+		...(italic ? { italic } : {}),
+		...(topLeft
+			? {
+					vertical: entry.verticalAlignment,
+					...(angle ? { angle } : {}),
+					corners: rectanglePointIds!.map(point => ({ ...known(sketch, point), at: place(sketch.getPoint(point)!) })),
+				}
+			: { on: entry.targetPrimitiveId, side: entry.placement }),
 	};
 }
 
 /** A pattern by what it repeats, and any other relation by what it holds between. */
-function constraintReport(constraint: IConstraint): Report {
+function constraintReport(sketch: SketchDocument, constraint: IConstraint): Report {
 	const { id, type, entityIds } = constraint;
 	const isPattern =
 		constraint instanceof CircularPatternConstraint || constraint instanceof RectangularPatternConstraint;
-	if (!isPattern) return { id, type, of: entityIds };
+	if (!isPattern) return { ...known(sketch, id), type, of: entityIds };
 	const direction = (count: number, distance: number, line: string | null, way: string, expression?: string) => ({
 		count,
 		distance: round(distance),
@@ -229,7 +309,14 @@ function constraintReport(constraint: IConstraint): Report {
 				constraint instanceof CircularPatternConstraint ? index : [Math.floor(index / 1000), index % 1000]
 			)
 		: [];
-	return { id, type, of: constraint.sourceObjectIds, ...ways, ...(skip.length ? { skip } : {}), copies };
+	return {
+		...known(sketch, id),
+		type,
+		of: constraint.sourceObjectIds,
+		...ways,
+		...(skip.length ? { skip } : {}),
+		copies,
+	};
 }
 
 /** Whether the solver found the constraints to agree. */
@@ -238,7 +325,9 @@ export function solverState(sketch: SketchDocument): 'solved' | 'conflict' {
 	return status === 'OVER_CONSTRAINED' || status === 'MAX_ITERATIONS' ? 'conflict' : 'solved';
 }
 
-export const degreesOfFreedom = (sketch: SketchDocument) => sketch.lastSolverResult?.degreesOfFreedom ?? 0;
+/** What is left to define in the drawing. That a text can still be moved does not count. */
+export const degreesOfFreedom = (sketch: SketchDocument) =>
+	Math.max(0, (sketch.lastSolverResult?.degreesOfFreedom ?? 0) - looseFrameFreedom(sketch));
 
 /** The size of what is drawn. Centers of arcs and handles of splines lie outside of it, and do not count. */
 export function boundsReport(sketch: SketchDocument): Report {
@@ -247,10 +336,30 @@ export function boundsReport(sketch: SketchDocument): Report {
 	return bounds ? { bounds: { min: place(bounds.min), max: place(bounds.max) } } : {};
 }
 
-/** The sketch by the IDs that edits take. */
+/** Of the picture itself, in pixels. */
+export const sizeOf = ({ naturalWidth, naturalHeight }: Pick<SketchImage, 'naturalWidth' | 'naturalHeight'>) =>
+	naturalWidth && naturalHeight ? ([naturalWidth, naturalHeight] as Coordinates) : undefined;
+
+export function imageReport(image: SketchImage): Report {
+	const size = sizeOf(image);
+	return {
+		id: image.id,
+		fileName: image.fileName,
+		center: place(image),
+		width: round(image.width),
+		height: round(image.height),
+		...(image.angle ? { angle: round(image.angle) } : {}),
+		opacity: round(image.opacity),
+		...(size ? { pixels: size } : {}),
+		// Of an opened sketch there is only the name, and an empty frame in its place.
+		...(image.objectUrl ? {} : { fileMissing: true }),
+	};
+}
+
+/** The sketch by the names and IDs that edits take. */
 export function sketchReport(sketch: SketchDocument, { include = [...sketchSections], ids }: SketchQuery = {}): Report {
 	const asked = new Set(include);
-	const wanted = ids && new Set(ids);
+	const wanted = ids && new Set(ids.flatMap(ref => idsOf(sketch, ref)));
 	const curves = [...sketch.getCurvePrimitives()].filter(curve => isDrawnCurve(sketch, curve));
 	const shown = wanted
 		? curves.filter(({ id }) => wanted.has(id) || sketch.getPrimitivePointIds(id).some(point => wanted.has(point)))
@@ -265,9 +374,17 @@ export function sketchReport(sketch: SketchDocument, { include = [...sketchSecti
 		constraint =>
 			!ownConstraints.has(constraint.type) &&
 			!sketch.isSplineInternalConstraint(constraint) &&
+			!isFrameConstraint(sketch, constraint) &&
 			(!wanted || constraint.entityIds.some(id => related.has(id)))
 	);
-	const used = new Set(curves.flatMap(({ id }) => sketch.getPrimitivePointIds(id)));
+	const used = allFrameParts(sketch);
+	for (const { id } of curves) for (const point of sketch.getPrimitivePointIds(id)) used.add(point);
+	const texts = [...sketch.texts.values()].filter(
+		({ id, targetPrimitiveId }) => !wanted || wanted.has(id) || (targetPrimitiveId && wanted.has(targetPrimitiveId))
+	);
+	const leaders = constraints.filter(constraint => constraint instanceof LeaderConstraint);
+	const marks = constraints.filter(constraint => constraint instanceof CenterMarkConstraint);
+	const axes = constraints.filter(constraint => constraint instanceof CenterlineConstraint);
 	const loose = [...sketch.points.values()].filter(
 		({ id }) => !used.has(id) && !sketch.isSplineHandlePoint(id) && (!wanted || wanted.has(id))
 	);
@@ -288,34 +405,33 @@ export function sketchReport(sketch: SketchDocument, { include = [...sketchSecti
 		...(asked.has('curves')
 			? {
 					curves: shown.map(curve => curveReport(sketch, curve)),
-					points: loose.map(point => ({ id: point.id, at: place(point) })),
-					...(sketch.texts.size
-						? {
-								texts: [...sketch.texts.values()].map(({ id, text, fontFamily, height }) => ({
-									id,
-									text,
-									fontFamily,
-									height: round(height),
-								})),
-							}
-						: {}),
+					points: loose.map(point => ({ ...known(sketch, point.id), at: place(point) })),
+					...(texts.length ? { texts: texts.map(text => textReport(sketch, text)) } : {}),
+					...(marks.length ? { centerMarks: marks.map(mark => centerMarkReport(sketch, mark)) } : {}),
+					...(axes.length ? { centerlines: axes.map(axis => centerlineReport(sketch, axis)) } : {}),
 					...(sketch.images.size
 						? {
-								images: [...sketch.images.values()].map(image => ({
-									id: image.id,
-									fileName: image.fileName,
-									center: place(image),
-									width: round(image.width),
-									height: round(image.height),
-								})),
+								images: [...sketch.images.values()].map(imageReport),
 							}
 						: {}),
 				}
 			: {}),
-		...(asked.has('dimensions') ? { dimensions: constraints.filter(isDimension).map(dimensionReport) } : {}),
+		...(asked.has('dimensions')
+			? {
+					dimensions: constraints.filter(isDimension).map(dimension => dimensionReport(sketch, dimension)),
+					...(leaders.length ? { leaders: leaders.map(leader => leaderReport(sketch, leader)) } : {}),
+				}
+			: {}),
 		...(asked.has('constraints')
 			? {
-					constraints: constraints.filter(constraint => !isDimension(constraint)).map(constraintReport),
+					constraints: constraints
+						.filter(
+							constraint =>
+								!isDimension(constraint) &&
+								!(constraint instanceof LeaderConstraint) &&
+								!(constraint instanceof CenterLinesConstraint)
+						)
+						.map(constraint => constraintReport(sketch, constraint)),
 				}
 			: {}),
 		...(asked.has('regions') ? regionsReport(sketch) : {}),

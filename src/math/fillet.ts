@@ -553,6 +553,7 @@ function trimOrExtendPrimitive(
 				endPointId
 			);
 			if (!replacement) throw new Error('Failed to trim shared fillet spline');
+			sketch.passName(shared.curve.id, replacement.id);
 			sketch.removeEntity(shared.curve.id);
 			shared.replacementId = replacement.id;
 		}
@@ -602,6 +603,7 @@ function trimOrExtendPrimitive(
 					// Replace [0, param]
 					newSpline = replaceSplineWithInterval(sketch, curve, 0, param, startPtId, newCutPointId);
 				}
+				sketch.passName(spline.id, newSpline?.id);
 				sketch.removeEntity(spline.id);
 				if (newSpline) {
 					primitive.id = newSpline.id;

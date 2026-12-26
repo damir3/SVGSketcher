@@ -3,11 +3,12 @@ import { AgentConnection } from './agentConnection';
 import { AgentPanel } from './agentPanel';
 import { createCommands } from './commands';
 import type { AutomationHost } from './host';
+import { decodeImage } from './images';
 import { takeScreenshot } from './screenshot';
 
 /** What the application gives to be driven by an agent. */
 export interface AgentTarget
-	extends Omit<AutomationHost, 'tabVisible' | 'confirmReplace' | 'viewportState' | 'screenshot'> {
+	extends Omit<AutomationHost, 'tabVisible' | 'confirmReplace' | 'viewportState' | 'screenshot' | 'loadImage'> {
 	readonly viewport: Viewport;
 	showToast(message: string, durationMs?: number): void;
 }
@@ -30,7 +31,8 @@ export function startAgent(target: AgentTarget): void {
 		tabVisible: () => document.visibilityState === 'visible',
 		confirmReplace: question => panel.confirmReplace(question),
 		viewportState: () => viewport.getState(),
-		screenshot: options => takeScreenshot(sketch, viewport, options),
+		screenshot: (options, draft) => takeScreenshot(sketch, viewport, options, draft),
+		loadImage: decodeImage,
 	};
 	const connection = new AgentConnection({
 		execute: createCommands(host),

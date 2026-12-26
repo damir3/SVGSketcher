@@ -1,3 +1,4 @@
+import type { EntityName } from './entityNames';
 import type { SketchImage } from './image';
 import type { ConstraintSnapshot } from '../solver/constraints/serialization';
 import type { SketchParameter } from '../math/expression';
@@ -33,6 +34,7 @@ export interface SketchSnapshot {
 	externalReferences?: ExternalReference[];
 	constraints: ConstraintSnapshot[];
 	parameters?: SketchParameter[];
+	names?: EntityName[];
 	idCounter: number;
 }
 
@@ -50,7 +52,8 @@ type SnapshotCollection =
 	| 'texts'
 	| 'images'
 	| 'externalReferences'
-	| 'constraints';
+	| 'constraints'
+	| 'names';
 type HistoryPatch = {
 	collections: Partial<Record<SnapshotCollection, DeltaMap>>;
 	parameters?: DeltaMap<SketchParameter>;
@@ -73,6 +76,7 @@ const SNAPSHOT_COLLECTIONS: readonly SnapshotCollection[] = [
 	'images',
 	'externalReferences',
 	'constraints',
+	'names',
 ];
 
 function equalValue(a: unknown, b: unknown): boolean {

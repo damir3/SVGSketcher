@@ -48,7 +48,7 @@ test('without a browser, a sketch is made, changed, undone, saved and opened aga
 	const { client, call, ok, edit } = await start(context, folder);
 	const { tools } = await client.listTools();
 	assert.deepEqual(tools.map(({ name }) => name).sort(), [
-		'describe_commands', 'edit_sketch', 'export_drawing', 'get_sketch', 'get_status', 'measure', 'new_sketch', 'open_file', 'save_copy', 'undo_redo',
+		'check_sketch', 'describe_commands', 'edit_sketch', 'export_drawing', 'get_sketch', 'get_status', 'measure', 'new_sketch', 'open_file', 'save_copy', 'undo_redo',
 	]);
 	assert.doesNotMatch(client.getInstructions() ?? '', /screenshot|\btab\b/);
 	assert.doesNotMatch(JSON.stringify(tools), /screenshot|\btab\b|needs_user|includeUser/);
@@ -176,4 +176,50 @@ test('the file to start with may be anywhere, and one that cannot be opened stop
 	assert.match(run('--headless', join(outside, 'none.svg')), /none\.svg/);
 	assert.match(run('--headless', file, file), /Give one file/);
 	assert.match(run(file), /only with --headless/);
+});
+
+test('without a browser, texts, captions and leaders are made and saved', options, async context => {
+	const folder = folderOf(context);
+	const { ok, edit } = await start(context, folder);
+	await edit([
+		{
+			op: 'draw',
+			geometry: [
+				{ as: 'hole', circle: { center: [0, 0], diameter: '12' } },
+				{ as: 'title', text: { text: 'Фланец', at: [0, -30], height: 5, align: 'center' } },
+			],
+		},
+		{ op: 'add_leader', to: 'hole', text: 'Фаска 1×45°', below: '2 места', at: [20, 20] },
+		{ op: 'set_text', id: 'title', bold: true },
+	]);
+	const { dimensions } = await ok('get_sketch', { include: ['dimensions'] });
+	await edit([{ op: 'label_dimension', id: dimensions[0].id, before: '6×' }]);
+	await ok('save_copy', { path: 'flange.svg' });
+	const again = await start(context, folder, join(folder, 'flange.svg'));
+	const saved = await again.ok('get_sketch');
+	assert.deepEqual([saved.texts[0].text, saved.texts[0].bold], ['Фланец', true]);
+	assert.deepEqual([saved.leaders[0].text, saved.leaders[0].below, saved.dimensions[0].before], ['Фаска 1×45°', '2 места', '6×']);
+});
+
+test('without a browser, center marks and centerlines are made, saved and exported', options, async context => {
+	const folder = folderOf(context);
+	const { ok, edit } = await start(context, folder);
+	await edit([
+		{
+			op: 'draw',
+			geometry: [
+				{ as: 'a', circle: { center: [0, 0], diameter: '12' } },
+				{ as: 'b', circle: { center: [40, 0], diameter: '12' } },
+			],
+		},
+		{ op: 'add_center_marks', ids: ['a', 'b'], extend: 2 },
+		{ op: 'add_centerline', between: ['a', 'b'], as: 'axis' },
+	]);
+	await ok('save_copy', { path: 'link.svg' });
+	await ok('export_drawing', { path: 'link.dxf' });
+	assert.match(readFileSync(join(folder, 'link.dxf'), 'utf8'), /AcDbLine\r/);
+	const again = await start(context, folder, join(folder, 'link.svg'));
+	const saved = await again.ok('get_sketch');
+	assert.equal(saved.centerMarks.length, 2);
+	assert.deepEqual(saved.centerlines[0].from, [-9, 0]);
 });

@@ -23,7 +23,28 @@ export const commandGuide = {
 	operations: {
 		draw: '{ "op": "draw", "geometry": [curves], "constraints": [relations] }. Draw things where they belong: constraints move them as little as they can.',
 		set_dimension: '{ "op": "set_dimension", "id", "expression" }',
-		remove: '{ "op": "remove", "ids": [curves, points, constraints, texts] }. What depends on them goes too.',
+		place_dimension:
+			'{ "op": "place_dimension", "id", "at": [x, y] } puts the text of a dimension or a leader there, and its line along with it. A radius or a diameter turns around the center; an angle only changes how far it is from the vertex, an offset only slides along its line. get_sketch has label, where the text is now.',
+		arrange_dimensions:
+			'{ "op": "arrange_dimensions", "ids": [dimensions, leaders] } finds places clear of the curves and of each other, for all dimensions and leaders when ids are left out. Use it after drawing, in the same edit or later. Ask before you rearrange what the user has placed.',
+		label_dimension:
+			'{ "op": "label_dimension", "id", "before", "after", "below" } writes around the value of a dimension, which goes on following the sketch: before "2×" gives 2×R8, before "H = " gives H = 65, and below is a second line under the dimension line. Never write the value itself. What is left out stays, and "" takes it away.',
+		add_leader:
+			'{ "op": "add_leader", "to": a curve or a point, "text", "below", "touch": [x, y], "at": [x, y], "as" } is a note with an arrow, such as "5×45°" with "2 chamfers" below. It goes along with its curve, and holds nothing. touch is where on the curve the arrow is, and at where the text starts; without at, it finds a clear place. For the size of a circle or an arc, label its dimension instead. place_dimension and arrange_dimensions move leaders too.',
+		add_center_marks:
+			'{ "op": "add_center_marks", "ids": [circles, arcs, ellipses, points], "around", "extend", "as" } draws a cross of thin dash-dot lines at each center, extend millimeters past the curve. For holes in a ring, around is the center of the ring or a circle around it: the crosses turn towards it, and where a centerline circle goes through the holes, they are only a line across it. Of concentric circles, mark the largest.',
+		add_centerline:
+			'{ "op": "add_centerline", "between": [a, b], "extend", "as" } draws an axis through the centers of two circles, arcs, ellipses or points, extend millimeters past them, or midway between two lines. Marks and centerlines follow the curves and hold nothing. Adding one again to the same curves changes it. For the ring itself, draw a circle and give it the line type centerline.',
+		set_text:
+			'{ "op": "set_text", "id", "text", "height", "align", "vertical", "bold", "italic", "font" } changes a text, and { "op": "set_text", "id", "text", "below" } the text of a leader. transform moves and turns texts.',
+		place_image:
+			'{ "op": "place_image", "path": an image file, "match": [{ "pixel": [px, py], "at": [x, y] }, { … }], "pixelsOf": [width, height], "angle", "opacity" } puts a picture under the drawing, to draw over it or to compare with it. Only in a browser. match names two places that you know in both, far apart, such as the centers of two holes: pixels count from the top left corner of the image, and at is where they belong in the drawing, in millimeters. When you saw the image smaller than it is, pixelsOf is the size you saw it in. Instead of match, "at" is the middle of the image and "width" its width in millimeters. opacity is 0.5 unless you say so. An image holds nothing.',
+		set_image:
+			'{ "op": "set_image", "id", "match", "pixelsOf", "at", "width", "angle", "opacity", "path" } changes an image, by its ID from get_sketch. What is left out stays. path shows another file, or links one that is missing: a sketch keeps only the name of the file, so an opened one has fileMissing until then. Ask before you change an image that the user placed.',
+		rename:
+			'{ "op": "rename", "id", "to" } gives a curve, a point, a constraint or a text another name, and a shape with all of its parts; without "to" the name goes. Names are for the user too: ask before you change one that you did not give.',
+		remove:
+			'{ "op": "remove", "ids": [curves, points, constraints, texts, images, center marks and lines] }. What depends on them goes too.',
 		trim: '{ "op": "trim", "curve", "at": [x, y], "as" } removes the part of the curve nearest to at, up to the curves that cross it on both sides.',
 		break:
 			'{ "op": "break", "curve", "at": [x, y], "as" } splits the curve at the same places and keeps all parts. For both, as names what is left: one piece by the name itself, several as name.1, name.2 from the start of the curve.',
@@ -63,11 +84,12 @@ export const commandGuide = {
 			'{ "center", "radius", "sides", "angle", "to": "vertex" or "side" }. Its lines are name.1 and so on, and name.center.',
 		ellipse: '{ "center", "radii": [a, b], "angle" }',
 		spline: '{ "points": [ … ], "closed": false }, through its points',
+		text: '{ "text", "at": [x, y], "height": 5, "align": left, center or right, "vertical": top, middle or bottom, "angle", "bold", "italic", "font" } or { "text", "on": a curve, "side": above or below, … }. at is the corner, the side or the middle of the text that align and vertical name; left and bottom by default. \\n starts a new line. Heights are in millimeters of the drawing, while dimensions and leaders keep their size on the screen: use texts for titles, tables and notes.',
 	},
 	sizes:
 		'Text in place of a number of a size or a coordinate makes a dimension: "80" or "40 * 2" holds it, and "bore" follows the parameter. Plain numbers only place things. Angles of shapes are plain numbers. Fillets, chamfers and offsets keep their sizes as dimensions in any case.',
 	names:
-		'A curve by its "as", its ends as name.start and name.end, the center of a circle or an arc as name.center; origin, and the axes x and y; or an ID from get_sketch or the answer of an edit. Names last for one edit: a later one takes the IDs.',
+		'A curve by its "as", its ends as name.start and name.end, the center of a circle or an arc as name.center; origin, and the axes x and y; or an ID from get_sketch or the answer of an edit. Wherever an ID goes, a name does too. Names stay in the sketch and its file, where the user sees and can change them, and each stands for one thing: a name that is taken is refused. What has a name already keeps it. A curve that is cut keeps its name on the first piece. After the user has changed something, look with get_sketch.',
 	constraints: {
 		each: '{ one relation below: [names], "as": a name for it }, and "expression" for a dimension: a number, or text with parameters.',
 		'with an expression':
@@ -78,7 +100,12 @@ export const commandGuide = {
 			'Shapes come with the constraints that keep their form. Add only what is not implied already: the answer has degreesOfFreedom and free, what can still move.',
 	},
 	answer:
-		'The IDs of names, what was created, removed and moved, the bounds of the curves, the closed areas (regions) with a point in each, the degrees of freedom left, and the new version for the next edit.',
-	notYet: 'Texts and images cannot be made by an edit yet: ask the user to use the tool.',
+		'The IDs of names, what was created, removed and moved, the bounds of the curves, the closed areas (regions) with a point in each, the degrees of freedom left, not counting where texts are, and the new version for the next edit.',
+	'before a large edit':
+		'dryRun tries the edit and changes nothing. In a browser, picture with it shows what would come of it.',
+	'when done':
+		'check_sketch finds open contours, points that only seem to meet, constraints that are redundant or contradict each other, curves on top of each other, and labels that cannot be read.',
+	'to redraw a picture':
+		'Place it with match, then take a screenshot of an area at a time: lines of yours that lie beside those of the picture show what to correct. images: false in screenshot leaves pictures out. When you are done, ask the user whether the picture should stay.',
 	example,
 };

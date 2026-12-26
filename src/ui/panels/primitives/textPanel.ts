@@ -46,7 +46,10 @@ function renderSegIconBtn(attrs: string, active: boolean, title: string, iconNam
 	return `<button type="button" ${attrs} title="${title}" aria-label="${title}" aria-pressed="${active}" class="seg-btn ${active ? 'active' : ''}" style="padding: 0 ${padX}px;">${getToolIcon(iconName)}</button>`;
 }
 
-export function renderTextCardHtml(data: TextCardData, options: { isToolMode?: boolean } = {}): string {
+export function renderTextCardHtml(
+	data: TextCardData,
+	options: { isToolMode?: boolean; nameTitle?: string } = {}
+): string {
 	const isTool = !!options.isToolMode;
 	const title = isTool ? 'Text Tool' : 'Text';
 	const closeTitle = isTool ? 'Close' : 'Deselect';
@@ -56,7 +59,7 @@ export function renderTextCardHtml(data: TextCardData, options: { isToolMode?: b
 		<div class="panel-card-header">
 			<div class="panel-card-title">
 				<span class="panel-card-icon">${getToolIcon('text') || 'T'}</span>
-				<span>${title}</span>
+				${options.nameTitle ?? `<span>${title}</span>`}
 			</div>
 			<button class="btn-panel-close btn-tool-panel-close" id="btn-text-tool-close" title="${closeTitle}">✕</button>
 		</div>
@@ -350,8 +353,8 @@ export class TextInspectorPanel implements ISidebarPanel {
 		this.text = text;
 	}
 
-	render(_context: InspectorContext): string {
-		return renderTextCardHtml(this.text, { isToolMode: false });
+	render(context: InspectorContext): string {
+		return renderTextCardHtml(this.text, { isToolMode: false, nameTitle: context.nameTitle?.render() });
 	}
 
 	rerender(context: InspectorContext): void {
@@ -376,6 +379,7 @@ export class TextInspectorPanel implements ISidebarPanel {
 			container.querySelector<HTMLElement>('.text-tool-card.in-inspector') ??
 			container.querySelector<HTMLElement>('.text-tool-card');
 		if (!cardEl) return;
+		context.nameTitle?.bind(container);
 
 		const callbacks: TextCardCallbacks = {
 			getData: () => this.text,

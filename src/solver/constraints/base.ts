@@ -1,4 +1,4 @@
-import type { IConstraint, ConstraintType, JacobianEntry } from '../types';
+import type { IConstraint, ConstraintType, DimensionCaption, JacobianEntry } from '../types';
 import type { ConstraintRenderContext } from './renderContext';
 import { ConstraintPanel } from '../../ui/panels/constraints/constraintPanel';
 import { Vec2 } from '../../math/vector';
@@ -21,6 +21,7 @@ export class BaseConstraint implements IConstraint {
 	declare isReference?: boolean;
 	value?: number;
 	expression?: string;
+	declare caption?: DimensionCaption;
 	entityIds: string[];
 
 	constructor(
@@ -83,6 +84,13 @@ export class BaseConstraint implements IConstraint {
 	): T {
 		const { sidebarPanel: _sidebarPanel, ...fields } = data;
 		return Object.assign(Object.create(constraintClass.prototype), fields) as T;
+	}
+
+	/** The text of a dimension with this value. */
+	protected captioned(value: string): string {
+		const { before = '', after = '' } = this.caption ?? {};
+		const prefix = this.expression && !this.isReference ? 'fx: ' : '';
+		return `${prefix}${before}${this.isReference ? `(${value})` : value}${after}`;
 	}
 
 	protected addJacobianEntry(

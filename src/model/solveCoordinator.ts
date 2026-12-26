@@ -1,6 +1,6 @@
 import type { SketchDocument } from './sketch';
 import type { SketchSnapshot } from './history';
-import { serializeConstraint } from '../solver/constraints/serialization';
+import { deserializeConstraint, serializeConstraint } from '../solver/constraints/serialization';
 import { isDependentDimension } from '../solver/constraintDependency';
 import { pointMotions, type PointMotion } from '../solver/pointMotions';
 import { checkConstraints, updateReferenceValues } from '../solver/constraintInspection';
@@ -63,12 +63,13 @@ export class SolveCoordinator {
 	private pendingConstraintSnapshot: SketchSnapshot | null = null;
 	private pendingConstraintRestores = new Map<string, () => void>();
 	private pendingEditValues: Map<string, number> | null = null;
-	private constraintRejectedListeners = new Set<() => void>();
+	private constraintRejectedListeners = new Set<(rejected: readonly IConstraint[]) => void>();
 	private referenceCreatedListeners = new Set<() => void>();
 	private stableCenterEditDepth = 0;
 	private preserveCentersOnNextSolve = false;
 
-	onConstraintRejected(listener: () => void): () => void {
+	/** The listener gets copies of the constraints as they would have been. */
+	onConstraintRejected(listener: (rejected: readonly IConstraint[]) => void): () => void {
 		this.constraintRejectedListeners.add(listener);
 		return () => this.constraintRejectedListeners.delete(listener);
 	}
@@ -80,7 +81,7 @@ export class SolveCoordinator {
 
 	refreshReferenceDimensions(): void {
 		const references = [...this.sketch.constraints.values()].filter(
-			c => c.isReference && !this.sketch.hasMissingFixedReference(c)
+			c => c.isReference && c.updateReferenceValue && !this.sketch.hasMissingFixedReference(c)
 		);
 		if (!references.length) return;
 		const values = this.paramManager.getCurrentValues();
@@ -386,6 +387,7 @@ export class SolveCoordinator {
 		);
 		let res!: SolverResult;
 		let rejected = false;
+		const refused: IConstraint[] = [];
 		let referenceCreated = false;
 		syncOffsetSources(this.sketch, offsets, () => {
 			res = this.solveConstraints(extraConstraints);
@@ -401,6 +403,8 @@ export class SolveCoordinator {
 			let converted = 0;
 			for (const [id, previous] of pending) {
 				const candidate = this.sketch.constraints.get(id);
+				const copy = candidate && deserializeConstraint(serializeConstraint(candidate));
+				if (copy) refused.push(copy);
 				restores.get(id)?.();
 				if (candidate?.isDimensional && candidate.updateReferenceValue && !previous) {
 					candidate.isReference = true;
@@ -442,7 +446,7 @@ export class SolveCoordinator {
 		if (!rejected && snapshot) this.sketch.pushSnapshot(snapshot);
 		else this.sketch.notify();
 		if (rejected) {
-			for (const listener of this.constraintRejectedListeners) listener();
+			for (const listener of this.constraintRejectedListeners) listener(refused);
 		}
 		if (referenceCreated) {
 			for (const listener of this.referenceCreatedListeners) listener();

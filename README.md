@@ -37,7 +37,7 @@ Open a DXF the same way as an SVG. The import reads lines, circles, arcs, ellips
 
 Choose **File → Add Image…** to place a reference image. Adjust its size and opacity, then choose **Convert to Primitives** to preview the trace. Use **Outline** for the boundaries of filled shapes or **Centerline** for the middle of each stroke.
 
-The SVG links to reference images by filename. Keep them next to the SVG for viewing in other apps. When you reopen the sketch in SVG Sketcher, use **Replace Image** to reconnect each local file.
+The SVG links to reference images by filename. Keep them next to the SVG for viewing in other apps. When you reopen the sketch in SVG Sketcher, use **Replace Image** to reconnect each local file, or ask a connected AI agent to do it.
 
 ## Shortcuts
 
@@ -53,6 +53,7 @@ The SVG links to reference images by filename. Keep them next to the SVG for vie
 | Pan, zoom, fit sketch or selection | Right-drag, scroll, `Z` |
 | Temporarily bypass snapping | Hold `Ctrl` |
 | Open, save, edit parameters | `Ctrl+O`, `Ctrl+S`, `Ctrl+P` |
+| Rename the selected curve, point, or text | `F2` |
 | Undo, redo | `Ctrl+Z`, `Ctrl+Shift+Z` |
 
 On macOS, use `⌘` for `Ctrl` and `Option` for `Alt`.
@@ -61,7 +62,7 @@ On macOS, use `⌘` for `Ctrl` and `Option` for `Alt`.
 
 ### Inspect constraints and degrees of freedom
 
-Hover over geometry to highlight related measurements, or hover over a constraint badge to see the objects it connects. In the inspector, edit values inline and follow **Center** to inspect the center of a circle, arc, ellipse, or elliptical arc.
+Hover over geometry to highlight related measurements, or hover over a constraint badge to see the objects it connects. In the inspector, edit values inline, and follow **Center** to inspect the center of a circle, arc, ellipse, or elliptical arc. To name the selected curve, point, or text, click its title in the inspector or press `F2`. Each name can be used once in a sketch, and an empty one brings back the ID.
 
 Click the **DoF** badge in the footer to see how the sketch can still move. Purple arrows show how points can slide or rotate. Orange arrows mark adjustable radii. Linked points can share a degree of freedom, so several arrows may represent a single DoF.
 
@@ -109,15 +110,16 @@ An MCP client on the same computer, such as Claude Code, can work with the sketc
 - `get_sketch` describes the curves, points, constraints, parameters, and closed regions.
 - `measure` gives exact sizes, distances, and angles, and the areas of closed regions.
 - `screenshot` returns a picture of the whole sketch, the current view, or a chosen area.
+- `check_sketch` looks for what may be wrong: open contours, points that only seem to meet, redundant or contradicting constraints, curves on top of each other, and labels that are hard to read. It changes nothing.
 - `describe_commands` explains to the agent how to write an edit, with an example.
-- `edit_sketch` draws curves with constraints and dimensions, and changes dimensions, parameters, and line types. It can also trim, extend, break, fillet, chamfer, offset, transform, mirror, and repeat curves in a pattern, or remove them.
+- `edit_sketch` draws curves with constraints and dimensions, writes texts, and changes dimensions, parameters, and line types. It can move the label of a dimension, or arrange the dimensions so that they do not cover the drawing or each other. It can write a note around the value of a dimension, such as `2×R8`, and add leaders: notes with an arrow to a curve or a point. It can draw center marks and centerlines, which follow the curves and are exported to SVG and DXF. It can also trim, extend, break, fillet, chamfer, offset, transform, mirror, and repeat curves in a pattern, or remove them. It can put a picture from a file under the drawing, to redraw it or to compare the sketch with it: two places of the picture and their coordinates give its scale and position. It can name curves, points, constraints, and texts, and use these names and yours in later edits. The agent can also try an edit without making it, and get a picture of what would come of it.
 - `undo_redo` takes the agent's own changes back, or makes them again.
 - `new_sketch` starts an empty sketch.
 - `open_file` opens an SVG or DXF file.
 - `save_copy` writes an SVG that opens for editing again.
 - `export_drawing` writes a plain SVG or a DXF for other programs.
 
-An edit is one step of Undo. If any part of it cannot be done, or the constraints contradict each other, nothing changes. The agent cannot change anything while you are drawing, typing a value, or have a dialog open. It cannot create text or images, or change the settings of an existing pattern.
+An edit is one step of Undo. If any part of it cannot be done, or the constraints contradict each other, nothing changes, and the agent is told which constraints stand in the way. The agent cannot change anything while you are drawing, typing a value, or have a dialog open. It cannot convert images to primitives, or change the settings of an existing pattern.
 
 ### Set up the server
 
@@ -149,7 +151,7 @@ With `--headless`, the server keeps the sketch itself, and no SVG Sketcher tab i
 node mcp/dist/svg-sketcher-mcp.mjs --headless samples/chainring.svg --root samples
 ```
 
-The agent has the same tools, except `screenshot`, and it cannot draw dimensions in an exported SVG. Only `save_copy` keeps its work: what is in no file is lost when the server stops. The server may read the file you name even if it is not in a `--root` folder. Text uses the fonts that come with SVG Sketcher: Arial, Times New Roman, and Courier New. In an SVG, any other font is replaced by Arial. In a DXF, text in it is left out. The agent is told in both cases.
+The agent has the same tools, except `screenshot`, and it gets no picture of an edit that it tries. It cannot place image files, or draw dimensions in an exported SVG. Only `save_copy` keeps its work: what is in no file is lost when the server stops. The server may read the file you name even if it is not in a `--root` folder. Text uses the fonts that come with SVG Sketcher: Arial, Times New Roman, and Courier New. In an SVG, any other font is replaced by Arial. In a DXF, text in it is left out. The agent is told in both cases.
 
 The build copies the geometry kernel into the server. After `npm run build:kernel`, build the server again. Without a kernel it is built for work with a tab only.
 

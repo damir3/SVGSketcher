@@ -1,4 +1,4 @@
-import type { IConstraint } from '../types';
+import type { DimensionCaption, IConstraint } from '../types';
 import {
 	BaseConstraint,
 	FixedConstraint,
@@ -27,6 +27,9 @@ import {
 	EllipticalArcEndpointsConstraint,
 	PointToLineDistanceConstraint,
 	OffsetConstraint,
+	LeaderConstraint,
+	CenterMarkConstraint,
+	CenterlineConstraint,
 	SymmetryConstraint,
 	CircularPatternConstraint,
 	type PatternCopyData,
@@ -43,6 +46,7 @@ interface ConstraintSnapshotBase {
 	isReference?: boolean;
 	value?: number;
 	expression?: string;
+	caption?: DimensionCaption;
 }
 
 type ConstraintSnapshotData =
@@ -192,6 +196,16 @@ type ConstraintSnapshotData =
 			outerCircleId: string | null;
 			sharedPointId: string | null;
 	  }
+	| {
+			type: 'leader';
+			targetId: string;
+			along: number;
+			offset: { x: number; y: number };
+			text: string;
+			below?: string;
+	  }
+	| { type: 'center_mark'; targetId: string; aroundId?: string; extend: number }
+	| { type: 'centerline'; firstId: string; secondId: string; extend: number }
 	| { type: 'concentric'; c1CenterId: string; c2CenterId: string }
 	| { type: 'midpoint'; midId: string; p1Id: string; p2Id: string; ratio: number }
 	| {
@@ -260,6 +274,9 @@ const constraintClasses: Record<string, { prototype: BaseConstraint }> = {
 	elliptical_arc_endpoints: EllipticalArcEndpointsConstraint,
 	point_to_line_distance: PointToLineDistanceConstraint,
 	offset: OffsetConstraint,
+	leader: LeaderConstraint,
+	center_mark: CenterMarkConstraint,
+	centerline: CenterlineConstraint,
 	symmetry: SymmetryConstraint,
 	circular_pattern: CircularPatternConstraint,
 	rectangular_pattern: RectangularPatternConstraint,
