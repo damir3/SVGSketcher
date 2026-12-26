@@ -1,8 +1,7 @@
 import { getImageBounds } from './image';
 import type { SketchDocument } from './sketch';
 import type { IConstraint } from '../solver/types';
-import { Vec2 } from '../math/vector';
-import { AABB } from '../math/aabb';
+import { AABB, getCurveBoundingBoxes } from '../math/aabb';
 import type { ISketchPrimitive, SelectionState, SketchPoint } from './types';
 
 export type SelectableEntityType =
@@ -259,34 +258,10 @@ export function deleteSelected(sketch: SketchDocument, options?: { deleteConstra
 	sketch.commitTransaction();
 }
 
-function addCircleBounds(bounds: AABB, center: SketchPoint | undefined, radius: number): boolean {
-	if (!center) return false;
-	bounds.addPoint(center.clone().subScalar(radius));
-	bounds.addPoint(center.clone().addScalar(radius));
-	return true;
-}
-
-function addEllipseBounds(
-	bounds: AABB,
-	center: SketchPoint | undefined,
-	maj: SketchPoint | undefined,
-	min: SketchPoint | undefined,
-	exactExtents: boolean
-): boolean {
-	if (!center || !maj || !min) return false;
-	if (exactExtents) {
-		const u = new Vec2().subVectors(maj, center);
-		const v = new Vec2().subVectors(min, center);
-		const dir = new Vec2(Math.sqrt(u.x * u.x + v.x * v.x), Math.sqrt(u.y * u.y + v.y * v.y));
-		bounds.addPoint(new Vec2().subVectors(center, dir));
-		bounds.addPoint(new Vec2().addVectors(center, dir));
-	} else {
-		const r = center.distancesTo(maj, min);
-		const rMax = Math.max(r.x, r.y);
-		bounds.addPoint(center.clone().subScalar(rMax));
-		bounds.addPoint(center.clone().addScalar(rMax));
-	}
-	return true;
+/** Bounds of what is drawn of the curves: of an arc its sweep, and not the whole circle. */
+export function getCurveBounds(sketch: SketchDocument, curves: Iterable<ISketchPrimitive>): AABB | null {
+	const boxes = getCurveBoundingBoxes([...curves].flatMap(curve => curve.toGeoCurve(sketch) ?? []));
+	return AABB.fromPoints(boxes.flatMap(box => (box ? [box.min, box.max] : [])));
 }
 
 export function getBoundingBox(sketch: SketchDocument): AABB | null {
@@ -299,19 +274,8 @@ export function getBoundingBox(sketch: SketchDocument): AABB | null {
 		bounds.addPoint(imageBounds.min).addPoint(imageBounds.max);
 	}
 
-	for (const c of [...sketch.circles.values(), ...sketch.arcs.values()]) {
-		addCircleBounds(bounds, sketch.points.get(c.centerId), c.radius);
-	}
-
-	for (const e of [...sketch.ellipses.values(), ...sketch.ellipticalArcs.values()]) {
-		addEllipseBounds(
-			bounds,
-			sketch.points.get(e.centerId),
-			sketch.points.get(e.majorAxisPointId),
-			sketch.points.get(e.minorAxisPointId),
-			false
-		);
-	}
+	const curveBounds = getCurveBounds(sketch, sketch.getCurvePrimitives());
+	if (curveBounds) bounds.addPoint(curveBounds.min).addPoint(curveBounds.max);
 
 	if (!isFinite(bounds.min.x) || !isFinite(bounds.max.x) || !isFinite(bounds.min.y) || !isFinite(bounds.max.y)) {
 		return null;
@@ -346,36 +310,14 @@ export function getSelectionBoundingBox(sketch: SketchDocument): AABB | null {
 				break;
 			}
 			case 'circle':
-			case 'arc': {
-				const radial = type === 'circle' ? sketch.circles.get(id) : sketch.arcs.get(id);
-				if (radial) {
-					if (addCircleBounds(bounds, sketch.points.get(radial.centerId), radial.radius)) count++;
-					if ('startPointId' in radial) {
-						includePoint(sketch.points.get(radial.startPointId));
-						includePoint(sketch.points.get(radial.endPointId));
-					}
-				}
-				break;
-			}
+			case 'arc':
 			case 'ellipse':
 			case 'elliptical_arc': {
-				const el = type === 'ellipse' ? sketch.ellipses.get(id) : sketch.ellipticalArcs.get(id);
-				if (el) {
-					if (
-						addEllipseBounds(
-							bounds,
-							sketch.points.get(el.centerId),
-							sketch.points.get(el.majorAxisPointId),
-							sketch.points.get(el.minorAxisPointId),
-							true
-						)
-					) {
-						count++;
-					}
-					if ('startPointId' in el) {
-						includePoint(sketch.points.get(el.startPointId));
-						includePoint(sketch.points.get(el.endPointId));
-					}
+				const curve = sketch.getPrimitive(id, type);
+				const curveBounds = curve && getCurveBounds(sketch, [curve]);
+				if (curveBounds) {
+					bounds.addPoint(curveBounds.min).addPoint(curveBounds.max);
+					count++;
 				}
 				break;
 			}

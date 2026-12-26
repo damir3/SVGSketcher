@@ -43,6 +43,12 @@ function setupMockDocument() {
 	};
 }
 
+function assertBounds(bounds: AABB | null, min: [number, number], max: [number, number]) {
+	assert.ok(bounds);
+	const found = [bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y];
+	[...min, ...max].forEach((value, i) => assert.ok(Math.abs(found[i] - value) < 1e-9, `${found} is not ${min}, ${max}`));
+}
+
 describe('Fit to View & Selection Bounding Box', () => {
 	it('returns null when nothing is selected', () => {
 		const sketch = new SketchDocument();
@@ -118,10 +124,30 @@ describe('Fit to View & Selection Bounding Box', () => {
 		sketch.selectEntity(arc.id, 'arc');
 		const bbox = sketch.getSelectionBoundingBox();
 		assert.ok(bbox);
-		assert.equal(bbox.min.x, -10);
-		assert.equal(bbox.max.x, 30);
-		assert.equal(bbox.min.y, -10);
-		assert.equal(bbox.max.y, 30);
+		assertBounds(bbox, [10, 10], [30, 30]);
+	});
+
+	it('bounds only the visible part of arcs', () => {
+		const sketch = new SketchDocument();
+		const center = sketch.addPoint({ x: 0, y: 0 });
+		const right = sketch.addPoint({ x: 100, y: 0 });
+		const top = sketch.addPoint({ x: 0, y: 100 });
+		const arc = sketch.addArc(center.id, right.id, top.id, 100);
+		// The center is a point of the sketch, and has to be in view.
+		assertBounds(sketch.getBoundingBox(), [0, 0], [100, 100]);
+
+		// The other way around, the arc goes through the far sides of the circle.
+		arc.clockwise = true;
+		assertBounds(sketch.getBoundingBox(), [-100, -100], [100, 100]);
+	});
+
+	it('bounds only the visible part of elliptical arcs', () => {
+		const sketch = new SketchDocument();
+		const add = (x: number, y: number) => sketch.addPoint({ x, y }).id;
+		const arc = sketch.addEllipticalArc(add(0, 0), add(50, 0), add(0, 20), add(50, 0), add(0, 20));
+		assertBounds(sketch.getBoundingBox(), [0, 0], [50, 20]);
+		sketch.selectEntity(arc.id, 'elliptical_arc');
+		assertBounds(sketch.getSelectionBoundingBox(), [0, 0], [50, 20]);
 	});
 
 	it('computes selection bounding box for a selected ellipse', () => {
