@@ -22,6 +22,7 @@ import {
 	type SketchEdit,
 	type SketchOperation,
 } from '../../src/automation/protocol';
+import { asksUser, fieldTexts, toolTexts } from '../../src/automation/toolTexts';
 import { drawingExtensions, imageExtensions, sketchExtensions, type FileAccess } from './files';
 import type { CommandHost, TabConnection } from './host';
 
@@ -346,16 +347,13 @@ export function createSketcherServer({ host, tab, files }: ServerOptions): McpSe
 	server.registerTool(
 		'get_sketch',
 		{
-			title: 'Read the sketch',
-			description:
-				'The contents of the sketch by the IDs and names that edits take: parameters, curves with their points, dimensions, other constraints, and the closed areas (regions) with a point in each. ' +
-				'free marks a curve that can still move. approxArea is close, not exact.',
+			...toolTexts.get_sketch,
 			inputSchema: z.object({
 				include: z
 					.array(z.enum(sketchSections))
 					.optional()
-					.describe('All sections by default. Ask for less of a large sketch.'),
-				ids: ids.optional().describe('Only these curves and points, by ID or name, and the constraints on them.'),
+					.describe(fieldTexts.include),
+				ids: ids.optional().describe(fieldTexts.ids),
 			}),
 			annotations: readOnly,
 		},
@@ -365,17 +363,14 @@ export function createSketcherServer({ host, tab, files }: ServerOptions): McpSe
 	server.registerTool(
 		'measure',
 		{
-			title: 'Measure',
-			description:
-				'Measurements of one or two targets: the length and angle of a line, the length, radius and center of a round curve, the approximate area of a region. ' +
-				'For two targets also the shortest distance and where it is, the distance between centers, and the angle between lines.',
+			...toolTexts.measure,
 			inputSchema: z.object({
 				targets: z
 					.array(
 						z.union([
-							z.string().describe('The name or the ID of a curve or a point.'),
-							place.describe('A place, [x, y].'),
-							z.strictObject({ region: place }).describe('The closed area around this place. Only on its own.'),
+							z.string().describe(fieldTexts.curve),
+							place.describe(fieldTexts.place),
+							z.strictObject({ region: place }).describe(fieldTexts.region),
 						])
 					)
 					.min(1)
@@ -389,22 +384,13 @@ export function createSketcherServer({ host, tab, files }: ServerOptions): McpSe
 	server.registerTool(
 		'check_sketch',
 		{
-			title: 'Check the sketch',
-			description:
-				'Looks for what may be wrong with the drawing, and changes nothing. clean is true when there is nothing; else it lists only what it found: ' +
-				'conflict, the fewest constraints that cannot hold together, of which one has to go; ' +
-				'redundant, constraints that can all be removed without anything getting free; ' +
-				'openEnds, ends of curves that touch no other curve, with the curve that nearly does; ' +
-				'notJoined, points at one place, or nearly, that nothing holds together; ' +
-				'overlapping, pairs of curves that lie on each other; collapsed, curves without a length; ' +
-				'crowdedLabels, dimensions and leaders whose text lies on something. free has the curves that can still move. ' +
-				'An open end or an overlap can be meant so: tell the user what you found, and ask before you mend what the user drew.',
+			...toolTexts.check_sketch,
 			inputSchema: z.object({
 				near: z
 					.number()
 					.positive()
 					.optional()
-					.describe('How far apart, in mm, two things may be that should perhaps meet. It goes by the size of the drawing when left out, up to 1.'),
+					.describe(fieldTexts.near),
 			}),
 			annotations: readOnly,
 		},
@@ -414,9 +400,7 @@ export function createSketcherServer({ host, tab, files }: ServerOptions): McpSe
 	server.registerTool(
 		'describe_commands',
 		{
-			title: 'How to edit',
-			description:
-				'What edit_sketch can do: its operations, all curves and constraints with their fields, how to name things, and an example. Read it once before the first edit.',
+			...toolTexts.describe_commands,
 			inputSchema: z.object({}),
 			annotations: readOnly,
 		},
@@ -445,23 +429,19 @@ export function createSketcherServer({ host, tab, files }: ServerOptions): McpSe
 	server.registerTool(
 		'edit_sketch',
 		{
-			title: 'Edit the sketch',
-			description:
-				`Makes a list of operations in order, as one step that ${tab ? 'the user can undo' : 'undo_redo takes back'}. If one of them cannot be done, or the constraints contradict each other, nothing is changed and the error says which one it was. ` +
-				'Returns the IDs of what you named with "as", what was created, removed and moved, the regions, the degrees of freedom left, and the new version.',
+			title: toolTexts.edit_sketch.title,
+			description: toolTexts.edit_sketch.description(tab ? 'the user can undo' : 'undo_redo takes back'),
 			inputSchema: z.object({
 				expectedVersion: z
 					.string()
-					.describe(
-						'The version from get_sketch, get_status or the last edit. If the sketch has changed since, the edit is refused.'
-					),
+					.describe(fieldTexts.expectedVersion),
 				label: z
 					.string()
 					.min(1)
 					.max(100)
-					.describe('What the edit does, in a few words, for the user: "Add mounting holes".'),
+					.describe(fieldTexts.label),
 				operations: z.array(operation).min(1).max(200),
-				dryRun: z.boolean().default(false).describe('Try the edit and report the result, without changing the sketch.'),
+				dryRun: z.boolean().default(false).describe(fieldTexts.dryRun),
 				...(tab
 					? {
 							picture: z
@@ -498,15 +478,13 @@ export function createSketcherServer({ host, tab, files }: ServerOptions): McpSe
 	server.registerTool(
 		'undo_redo',
 		{
-			title: 'Undo or redo',
-			description:
-				'Takes back your latest changes of the sketch, or makes them again.' +
-				(tab ? ' Stops at a change that the user made, unless includeUser is set: ask the user first.' : ''),
+			title: toolTexts.undo_redo.title,
+			description: toolTexts.undo_redo.description(Boolean(tab)),
 			inputSchema: z.object({
 				direction: z.enum(['undo', 'redo']),
 				steps: z.number().int().min(1).max(60).default(1),
 				...(tab
-					? { includeUser: z.boolean().default(false).describe('Also go through changes that the user made.') }
+					? { includeUser: z.boolean().default(false).describe(fieldTexts.includeUser) }
 					: {}),
 			}),
 			annotations: undoable,
@@ -520,14 +498,14 @@ export function createSketcherServer({ host, tab, files }: ServerOptions): McpSe
 		.default(false)
 		.describe('Replace the file if there is one. Ask the user first, unless you made it.');
 	const keepsChanges = tab
-		? 'If the open sketch has unsaved changes, SVG Sketcher asks the user, and the answer is needs_user: tell them, wait, and look with get_status.'
+		? asksUser
 		: 'If that has changes that are in no file, it is refused: write them with save_copy first.';
 
 	server.registerTool(
 		'new_sketch',
 		{
-			title: 'New sketch',
-			description: `Starts an empty sketch in place of the open one, and ends its undo history. ${keepsChanges}`,
+			title: toolTexts.new_sketch.title,
+			description: toolTexts.new_sketch.description(keepsChanges),
 			inputSchema: z.object({}),
 			annotations: writes,
 		},

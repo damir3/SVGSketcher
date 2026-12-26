@@ -59,6 +59,7 @@ export class AgentPanel {
 						Connection code
 						<input type="text" name="code" autocomplete="off" spellcheck="false" aria-describedby="agent-error" />
 					</label>
+					<p class="agent-hint">An AI agent that controls this browser needs no code. Close this dialog and ask it to run <code>svgSketcher.help()</code> on this page.</p>
 					<p id="agent-error" class="agent-error" role="alert" hidden></p>
 				</div>
 				<div class="agent-connected">

@@ -25,7 +25,7 @@ First time setting up the project? See [Prerequisites](#prerequisites).
 - **Constraints.** Fix geometry, join points, or attach a point to a curve or midpoint. Constrain orientation, parallelism, perpendicularity, collinearity, tangency, concentricity, symmetry, and equal lengths or radii. Use the axes and origin as references.
 - **Dimensions and parameters.** Set distances, angles, radii, and diameters. Define a parameter such as `width` under **Edit → Parameters…**, then use `width / 2` in a dimension. Changing `width` updates every dimension that depends on it.
 - **Workspace.** Select by dragging a box, snap to geometry, and switch between solid and engineering lines. The **View** menu controls the grid, closed-region fills, constraint badges, dimension labels, and light or dark theme.
-- **AI agents.** Let an MCP client such as Claude Code [draw and edit in the open sketch](#connect-an-ai-agent), or work on files without a browser.
+- **AI agents.** Let any AI agent that controls your browser or supports [MCP](https://modelcontextprotocol.io) [draw and edit in the open sketch](#connect-an-ai-agent). Over MCP, an agent can also work on files without a browser.
 
 ### SVG, DXF, and image tracing
 
@@ -104,7 +104,12 @@ With **Extend**, click near the end you want to extend. A shared vertex stays in
 
 ## Connect an AI agent
 
-An MCP client on the same computer, such as Claude Code, can work with the sketch open in SVG Sketcher. It has these tools:
+There are two ways to let an agent work with the sketch open in SVG Sketcher:
+
+- An AI agent that controls your browser and can run scripts in a page works [in the page itself](#work-in-the-page-without-a-server). There is nothing to install, and it works in the [live demo](https://damir3.github.io/SVGSketcher/) too. Files stay up to you.
+- An AI agent on the same computer that supports [MCP](https://modelcontextprotocol.io) works [through a server](#set-up-the-server). It can also open and write files, place images, and take pictures of the sketch.
+
+The server gives the agent these tools:
 
 - `get_status` reports the open sketch, its unsaved changes, and its degrees of freedom.
 - `get_sketch` describes the curves, points, constraints, parameters, and closed regions.
@@ -121,6 +126,21 @@ An MCP client on the same computer, such as Claude Code, can work with the sketc
 
 An edit is one step of Undo. If any part of it cannot be done, or the constraints contradict each other, nothing changes, and the agent is told which constraints stand in the way. The agent cannot change anything while you are drawing, typing a value, or have a dialog open. It cannot convert images to primitives, or change the settings of an existing pattern.
 
+### Work in the page without a server
+
+Open SVG Sketcher in the browser that the agent controls, and ask it to run `svgSketcher.help()` on the page. That tells it which tools there are and how to call them:
+
+```js
+await svgSketcher.call('get_status');
+await svgSketcher.call('measure', { targets: ['Line-1'] });
+```
+
+The tools are `get_status`, `get_sketch`, `measure`, `check_sketch`, `describe_commands`, `edit_sketch`, `undo_redo`, and `new_sketch`. The agent looks at the page itself instead of using `screenshot`. It cannot open or write files: open, save, and export them yourself, and add a reference image with **File → Add Image…**. The agent can then move the image into place. This way needs no connection code, because an agent that controls the browser can use the page like you do.
+
+SVG Sketcher sends the sketch nowhere, but the agent's provider receives what the agent reads.
+
+The page also offers the same tools through [WebMCP](https://developer.chrome.com/docs/ai/webmcp), a way for browser agents to find the tools of a page. It is experimental: in Chrome, turn on `chrome://flags/#enable-webmcp-testing`. Without WebMCP, `svgSketcher` works all the same.
+
 ### Set up the server
 
 You need Node.js 20 or later. From the repository root, install the dependencies and build the kernel as described in [Quick Start](#quick-start), then build the server:
@@ -131,9 +151,9 @@ npm ci
 npm run build
 ```
 
-Claude Code reads [`.mcp.json`](./.mcp.json) when you start it in the repository, and asks before it uses the server. In another client, add a server that runs `node` with the full path of `mcp/dist/svg-sketcher-mcp.mjs`.
+Then add the server to your AI agent: the command is `node`, and its argument is the full path of `mcp/dist/svg-sketcher-mcp.mjs`. Agents that read [`.mcp.json`](./.mcp.json) from the folder they are started in find the server by themselves when you start them in the repository.
 
-Start SVG Sketcher with `npm run dev` and ask the agent for the SVG Sketcher status. It gives you a link to open, or a code for **File → Connect Agent…** in a tab that is already open. SVG Sketcher asks before it connects. The agent button in the header shows the connection. Click it to see the agent's latest changes or to disconnect. If SVG Sketcher runs at another address, add `--app <url>` to the server's arguments.
+Start SVG Sketcher with `npm run dev` and ask the agent for the SVG Sketcher status. It gives you a link to open, or a code for **File → Connect Agent…** in a tab that is already open. SVG Sketcher asks before it connects. The agent button in the header shows the connection. Click it to see the agent's latest changes or to disconnect. If SVG Sketcher runs at another address, add `--app <url>` to the server's arguments. To use the live demo, paste the code there, or add `--app https://damir3.github.io/SVGSketcher/`. Chrome then asks whether the site may access other apps and services on this device: allow it.
 
 ### Access and files
 

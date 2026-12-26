@@ -2539,6 +2539,10 @@ textarea.pattern-num-input {
 	overflow-wrap: anywhere;
 }
 
+.agent-dialog .agent-hint {
+	color: var(--text-muted);
+}
+
 .agent-dialog .agent-error {
 	color: var(--cad-red-solid);
 }
