@@ -126,7 +126,7 @@ export interface PatternDirection {
 	symmetric?: boolean;
 }
 
-/** The server reads the file, as a page cannot. */
+/** Read by the server, or got from the web by the page. */
 export interface ImageFile {
 	name: string;
 	/** In base64. */

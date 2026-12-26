@@ -6,17 +6,19 @@ import { parseArgs } from 'node:util';
 import { TabBridge } from './bridge';
 import { drawingExtensions, FileAccess, workingFolder } from './files';
 import type { CommandHost } from './host';
+import { LinkAccess } from './links';
 import { defaultPairingFile, newToken, readPairing, savePairing } from './pairing';
 import { createSketcherServer, type ServerOptions } from './server';
 
 const help = `svg-sketcher-mcp: lets an MCP client work with a sketch of SVG Sketcher.
 
   svg-sketcher-mcp [options]                     Works with an SVG Sketcher tab in the browser
-  svg-sketcher-mcp --headless [file] [options]   Works without a browser, on an SVG or DXF file or an empty sketch
+  svg-sketcher-mcp --headless [file] [options]   Works without a browser, on an SVG or DXF file, a link to one, or an empty sketch
 
   --app <url>       Where SVG Sketcher is served (default: http://localhost:5173/)
   --root <folder>   A folder whose drawings may be read and written; give it again for more
                     (default: the folder the server is started in, unless that is the home folder or above it)
+  --local-links     Also follow links to this computer and its network. Others are always followed
   --pairing <file>  Where the port and token are kept (default: ${defaultPairingFile})
 
 Without a browser there are no pictures, and the sketch is kept only by save_copy, in a folder of --root.
@@ -41,6 +43,7 @@ const { values, positionals } = parseArgs({
 		app: { type: 'string', default: 'http://localhost:5173/' },
 		headless: { type: 'boolean', default: false },
 		root: { type: 'string', multiple: true },
+		'local-links': { type: 'boolean', default: false },
 		pairing: { type: 'string', default: defaultPairingFile },
 		help: { type: 'boolean', default: false },
 	},
@@ -66,7 +69,14 @@ async function tabHost(): Promise<Pick<ServerOptions, 'host' | 'tab'>> {
 	return { host: bridge, tab: { connection: bridge, app: values.app } };
 }
 
-/** Opens the sketch in this process. The user named the file, so it need not be in an allowed folder. */
+/** The user named the file, so it need not be in an allowed folder, nor its link lead to the web. */
+async function namedFile(path: string) {
+	if (/^https?:\/\//i.test(path)) return { from: path, ...(await new LinkAccess({ local: true }).read(path, 'drawing')) };
+	const from = await realpath(path);
+	return { from, ...(await new FileAccess([dirname(from)]).read(from, drawingExtensions)) };
+}
+
+/** Opens the sketch in this process. */
 async function headlessHost(path: string | undefined): Promise<Pick<ServerOptions, 'host'>> {
 	const module = new URL('./headless/host.mjs', import.meta.url);
 	if (!existsSync(module))
@@ -79,10 +89,9 @@ async function headlessHost(path: string | undefined): Promise<Pick<ServerOption
 		log('Started without a browser, on an empty sketch.');
 		return { host };
 	}
-	const real = await realpath(path);
-	const { name, data } = await new FileAccess([dirname(real)]).read(real, drawingExtensions);
+	const { from, name, data } = await namedFile(path);
 	const { notes = [] } = await host.request('openFile', { name, content: new TextDecoder().decode(data) });
-	log([`Opened ${real}, without a browser.`, ...(notes as string[])].join(' '));
+	log([`Opened ${from}, without a browser.`, ...(notes as string[])].join(' '));
 	return { host };
 }
 
@@ -91,8 +100,9 @@ async function start(): Promise<void> {
 	if (positionals.length > (values.headless ? 1 : 0))
 		throw new Error(values.headless ? 'Give one file to open.' : `${positionals[0]} is opened only with --headless.`);
 	const files = await FileAccess.to(values.root ?? (await workingFolder(process.cwd())));
+	const links = new LinkAccess({ local: values['local-links'] });
 	const options = await (values.headless ? headlessHost(positionals[0]) : tabHost());
-	const server = serveStdio(() => createSketcherServer({ ...options, files }));
+	const server = serveStdio(() => createSketcherServer({ ...options, files, links }));
 	let closing = false;
 	const close = async () => {
 		if (closing) return;

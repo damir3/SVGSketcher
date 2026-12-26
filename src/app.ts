@@ -19,6 +19,7 @@ import { DeleteConstraintDialog, type ConfirmConstraintDelete } from './ui/delet
 import { ParametersPopup } from './ui/parameters-popup';
 import { SettingsDialog } from './ui/settings-dialog';
 import { bindHeaderMenus, headerMenus } from './ui/headerMenus';
+import { LinkDialog } from './ui/link-dialog';
 import { DxfExportDialog } from './ui/dxf-export-dialog';
 import { describeDxfImport } from './ui/dxfImportNotes';
 import { downloadFile } from './ui/fileDownload';
@@ -525,72 +526,88 @@ function initApp(options: SketcherOptions): void {
 		if (!constructionControl.contains(e.target as Node)) setConstructionMenuOpen(false);
 	});
 
+	const linkDialog = new LinkDialog();
 	let imageRequest = 0;
 	let replaceImageId: string | null = null;
-	function pickImage(id: string | null): void {
+	function pickImage(id: string | null, byLink = false): void {
 		imageRequest++;
 		replaceImageId = id;
+		if (byLink) {
+			linkDialog.open(
+				{
+					kind: 'image',
+					title: id ? 'Replace Image from Link' : 'Add Image from Link',
+					action: id ? 'Replace' : 'Add',
+				},
+				// An image is known by its bytes, but for an SVG, which the browser has to be told.
+				({ name, data }) =>
+					loadImage(new Blob([data as BlobPart], /\.svg$/i.test(name) ? { type: 'image/svg+xml' } : {}), name)
+			);
+			return;
+		}
 		fileInputImage.value = '';
 		fileInputImage.click();
 	}
 
 	document.getElementById('btn-add-image')?.addEventListener('click', () => pickImage(null));
-	interaction.onReplaceImage = id => pickImage(id);
-	fileInputImage.addEventListener('change', () => {
+	document.getElementById('btn-add-image-link')!.addEventListener('click', () => pickImage(null, true));
+	interaction.onReplaceImage = pickImage;
+	fileInputImage.addEventListener('change', async () => {
 		const file = fileInputImage.files?.[0];
 		if (!file) return;
-		const request = imageRequest;
-		const replacement = replaceImageId ? sketch.images.get(replaceImageId) : undefined;
-		if (replaceImageId && !replacement) return;
 		if (/[\\/]/.test(file.name) || file.name === '.' || file.name === '..') {
 			showToast('Choose an image with a valid local file name.');
 			return;
 		}
+		const error = await loadImage(file, file.name);
+		if (error) showToast(error);
+	});
+
+	/** Puts an image in the sketch, or in place of the one it was picked for. Gives why it could not. */
+	async function loadImage(file: Blob, fileName: string): Promise<string | undefined> {
+		const request = imageRequest;
+		const replacement = replaceImageId ? sketch.images.get(replaceImageId) : undefined;
+		if (replaceImageId && !replacement) return;
 		const objectUrl = URL.createObjectURL(file);
 		const decoded = new Image();
-		decoded.onload = () => {
-			if (request !== imageRequest || (replacement && sketch.images.get(replacement.id) !== replacement)) {
-				URL.revokeObjectURL(objectUrl);
-				return;
-			}
-			const { naturalWidth, naturalHeight } = decoded;
-			if (!naturalWidth || !naturalHeight) {
-				URL.revokeObjectURL(objectUrl);
-				showToast('The selected image has no dimensions.');
-				return;
-			}
-			const source = { fileName: file.name, objectUrl, naturalWidth, naturalHeight };
-			if (replacement) {
-				const relinking = !replacement.objectUrl && file.name === replacement.fileName;
-				sketch.updateImage(replacement.id, {
-					...source,
-					height: relinking ? replacement.height : (replacement.width * naturalHeight) / naturalWidth,
-				});
-				interaction.selectImage(replacement.id);
-			} else {
-				interaction.cancelAnimation();
-				const center = viewport.screenToWorld(new Vec2(viewport.width / 2, viewport.height / 2));
-				const image = sketch.addImage({
-					...center,
-					...source,
-					width: naturalWidth / viewport.zoom,
-					height: naturalHeight / viewport.zoom,
-					angle: 0,
-					opacity: 1,
-				});
-				interaction.selectImage(image.id);
-				if (naturalWidth > viewport.width || naturalHeight > viewport.height) {
-					const target = viewport.getTargetFit(getImageBounds(image), undefined, 0);
-					interaction.animateViewportTo(target.panX, target.panY, target.zoom);
-				}
-			}
-		};
-		decoded.onerror = () => {
+		const loaded = await new Promise<boolean>(resolve => {
+			decoded.onload = () => resolve(true);
+			decoded.onerror = () => resolve(false);
+			decoded.src = objectUrl;
+		});
+		const { naturalWidth, naturalHeight } = decoded;
+		const outdated = request !== imageRequest || (replacement && sketch.images.get(replacement.id) !== replacement);
+		if (outdated || !loaded || !naturalWidth || !naturalHeight) {
 			URL.revokeObjectURL(objectUrl);
-			if (request === imageRequest) showToast('Could not open the selected image.');
-		};
-		decoded.src = objectUrl;
-	});
+			if (outdated) return;
+			return loaded ? 'The selected image has no dimensions.' : 'Could not open the selected image.';
+		}
+		const source = { fileName, objectUrl, naturalWidth, naturalHeight };
+		if (replacement) {
+			const relinking = !replacement.objectUrl && fileName === replacement.fileName;
+			sketch.updateImage(replacement.id, {
+				...source,
+				height: relinking ? replacement.height : (replacement.width * naturalHeight) / naturalWidth,
+			});
+			interaction.selectImage(replacement.id);
+			return;
+		}
+		interaction.cancelAnimation();
+		const center = viewport.screenToWorld(new Vec2(viewport.width / 2, viewport.height / 2));
+		const image = sketch.addImage({
+			...center,
+			...source,
+			width: naturalWidth / viewport.zoom,
+			height: naturalHeight / viewport.zoom,
+			angle: 0,
+			opacity: 1,
+		});
+		interaction.selectImage(image.id);
+		if (naturalWidth > viewport.width || naturalHeight > viewport.height) {
+			const target = viewport.getTargetFit(getImageBounds(image), undefined, 0);
+			interaction.animateViewportTo(target.panX, target.panY, target.zoom);
+		}
+	}
 
 	const exportDialog = document.getElementById('svg-export-dialog') as HTMLDialogElement;
 	const exportForm = exportDialog.querySelector('form')!;
@@ -754,9 +771,14 @@ function initApp(options: SketcherOptions): void {
 		} else {
 			fitToView(false);
 		}
-		const notes = sketch.images.size ? ['Use Replace Image to relink local images.'] : [];
+		const notes = sketch.images.size ? ['Use Replace Image to relink its images.'] : [];
 		showToast(notes.length ? `Opened: ${fileName}. ${notes[0]}` : `Opened: ${fileName}`);
 		return { notes };
+	}
+
+	function openContent(fileName: string, content: string): OpenResult {
+		loadRequest++;
+		return (/\.dxf$/i.test(fileName) ? openDxf : openSvg)(fileName, content);
 	}
 
 	function loadSketchFile(file: File): void {
@@ -772,7 +794,7 @@ function initApp(options: SketcherOptions): void {
 			if (request !== loadRequest) return;
 			const content = e.target?.result;
 			if (typeof content !== 'string') return;
-			const { error } = (isDxf ? openDxf : openSvg)(file.name, content);
+			const { error } = openContent(file.name, content);
 			if (error) alert(`Failed to load ${isDxf ? 'DXF' : 'SVG'}: ${error}`);
 		};
 		reader.onerror = () => {
@@ -784,6 +806,13 @@ function initApp(options: SketcherOptions): void {
 	btnImport.addEventListener('click', () => {
 		fileInputSketch.value = '';
 		fileInputSketch.click();
+	});
+
+	document.getElementById('btn-import-link')!.addEventListener('click', () => {
+		linkDialog.open({ kind: 'drawing', title: 'Open from Link', action: 'Open' }, ({ name, data }) => {
+			const { error } = openContent(name, new TextDecoder().decode(data));
+			return error && `Failed to load ${name}: ${error}`;
+		});
 	});
 
 	fileInputSketch.addEventListener('change', () => {
@@ -939,10 +968,7 @@ function initApp(options: SketcherOptions): void {
 			return true;
 		},
 		newSketch: resetSketch,
-		openFile: (name, content) => {
-			loadRequest++;
-			return (/\.dxf$/i.test(name) ? openDxf : openSvg)(name, content);
-		},
+		openFile: openContent,
 		exportDimensions: strokeWidth => renderer.exportDimensions(sketch, viewport, strokeWidth),
 		showToast,
 	});

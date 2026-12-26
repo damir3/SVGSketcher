@@ -95,6 +95,7 @@ import redo from '../assets/icons/redo.svg?raw';
 import deleteIcon from '../assets/icons/delete.svg?raw';
 import fitView from '../assets/icons/fit-view.svg?raw';
 import exportIcon from '../assets/icons/export.svg?raw';
+import linkIcon from '../assets/icons/link.svg?raw';
 import openIcon from '../assets/icons/open.svg?raw';
 import parameters from '../assets/icons/parameters.svg?raw';
 import settings from '../assets/icons/settings.svg?raw';
@@ -216,6 +217,7 @@ export const ICONS = {
 	delete: deleteIcon,
 	fitView,
 	export: exportIcon,
+	link: linkIcon,
 	open: openIcon,
 	parameters,
 	settings,

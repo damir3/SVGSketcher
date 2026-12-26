@@ -120,6 +120,10 @@ body {
 	transition: all 0.15s ease;
 }
 
+.btn-header[hidden] {
+	display: none;
+}
+
 .btn-header.btn-icon {
 	padding: 6px;
 	width: 32px;
@@ -2014,6 +2018,15 @@ body {
 	margin-top: 4px;
 }
 
+.image-tool-card .mirror-actions {
+	flex-wrap: wrap;
+}
+
+.image-tool-card .btn-mirror-cancel {
+	flex: 1 0 auto;
+	white-space: nowrap;
+}
+
 .btn-mirror-ok {
 	flex: 1;
 	background-color: var(--cad-blue);
@@ -2384,6 +2397,10 @@ textarea.pattern-num-input {
 	gap: 8px;
 }
 
+.link-dialog {
+	width: 440px;
+}
+
 /* --- SETTINGS DIALOG --- */
 .settings-dialog {
 	width: 380px;
@@ -2543,6 +2560,11 @@ textarea.pattern-num-input {
 	color: var(--text-muted);
 }
 
+.svg-export-dialog .dialog-error {
+	overflow-wrap: anywhere;
+}
+
+.svg-export-dialog .dialog-error,
 .agent-dialog .agent-error {
 	color: var(--cad-red-solid);
 }

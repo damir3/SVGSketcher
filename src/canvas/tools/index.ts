@@ -36,7 +36,7 @@ import {
 import { DimensionTool, ConstraintTool } from './constraints';
 import { SelectTool, PanTool } from './selection';
 
-export function createToolMap(onReplaceImage?: (id: string) => void): Map<ToolType, ITool> {
+export function createToolMap(onReplaceImage?: (id: string, byLink: boolean) => void): Map<ToolType, ITool> {
 	const tools = new Map<ToolType, ITool>([
 		// Primitives
 		['point', new PointTool()],
@@ -60,7 +60,7 @@ export function createToolMap(onReplaceImage?: (id: string) => void): Map<ToolTy
 		['chamfer', new ChamferTool()],
 		['offset', new OffsetTool()],
 		['transform', new TransformTool()],
-		['image', new ImageTool(id => onReplaceImage?.(id))],
+		['image', new ImageTool((id, byLink) => onReplaceImage?.(id, byLink))],
 		['mirror', new MirrorTool()],
 		['circular_pattern', new CircularPatternTool()],
 		['rectangular_pattern', new RectangularPatternTool()],

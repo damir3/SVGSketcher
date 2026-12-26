@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { launch, program } from './helpers';
+import { launch, program, serveFiles } from './helpers';
 
 const built = existsSync(join(dirname(program), 'headless/host.mjs'));
 const options = { skip: built ? false : 'The geometry kernel is not built.' };
@@ -222,4 +222,18 @@ test('without a browser, center marks and centerlines are made, saved and export
 	const saved = await again.ok('get_sketch');
 	assert.equal(saved.centerMarks.length, 2);
 	assert.deepEqual(saved.centerlines[0].from, [-9, 0]);
+});
+
+test('without a browser, a sketch opens by its link', options, async context => {
+	const body = '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"><path d="M0 0L10 0"/></svg>';
+	const { base, asked } = await serveFiles(context, { '/line.svg': { body } });
+	const folder = folderOf(context);
+	const { ok, call } = await start(context, folder, `${base}/line.svg`);
+	const { sketch } = await ok('get_status');
+	assert.deepEqual([sketch.name, sketch.curves], ['line', 1]);
+	// The user named that link. One of the agent stays off this computer, and there is nowhere to show an image.
+	assert.equal((await call('open_file', { url: `${base}/line.svg` })).value.error, 'not_allowed');
+	const image = { op: 'place_image', url: `${base}/line.svg`, width: 5 };
+	assert.equal((await call('edit_sketch', { expectedVersion: sketch.version, label: 'Image', operations: [image] })).value.error, 'unavailable');
+	assert.equal(asked.length, 1);
 });

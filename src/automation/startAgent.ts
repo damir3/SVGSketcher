@@ -1,4 +1,5 @@
 import type { Viewport } from '../canvas/viewport';
+import { fetchLink } from '../model/io/fetchLink';
 import { AgentConnection } from './agentConnection';
 import { AgentPanel } from './agentPanel';
 import { createCommands } from './commands';
@@ -62,7 +63,7 @@ export function startAgent(target: AgentTarget): void {
 	connection.resume();
 	panel.readLink();
 
-	const tools = createPageTools(execute);
+	const tools = createPageTools(execute, fetchLink);
 	window.svgSketcher = createPageAgent(tools);
 	if (document.modelContext) void registerPageTools(document.modelContext, tools);
 }

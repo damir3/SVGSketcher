@@ -29,12 +29,16 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent 
 		</div>`;
 	return [
 		menu('File', [
-			[item('new', 'New', newDocument, 'N'), item('import', 'Open…', ICONS.open, 'O')],
+			[
+				item('new', 'New', newDocument, 'N'),
+				item('import', 'Open…', ICONS.open, 'O'),
+				item('import-link', 'Open from Link…', ICONS.link),
+			],
 			[
 				svgAction === 'save' ? item('save', 'Save…', save, 'S') : item('export', 'Export SVG…', ICONS.export, 'E'),
 				item('export-dxf', 'Export DXF…', ICONS.export),
 			],
-			[item('add-image', 'Add Image…', ICONS.image)],
+			[item('add-image', 'Add Image…', ICONS.image), item('add-image-link', 'Add Image from Link…', ICONS.link)],
 			...(agent ? [[item('agent', 'Connect Agent…', ICONS.agent)]] : []),
 			[item('settings', 'Settings…', ICONS.settings)],
 		]),

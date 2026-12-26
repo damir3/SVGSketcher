@@ -39,11 +39,11 @@ export class ImageTool extends BaseTool {
 	private drag: Drag | null = null;
 	private draft: SketchImage | null = null;
 	private container?: HTMLElement;
-	private readonly replaceImage: (id: string) => void;
+	private readonly replaceImage: (id: string, byLink: boolean) => void;
 	private traceModal?: ImageTraceModal;
 	private tracePreview: ImageTracePreview | null = null;
 
-	constructor(replaceImage: (id: string) => void) {
+	constructor(replaceImage: (id: string, byLink: boolean) => void) {
 		super();
 		this.replaceImage = replaceImage;
 		this.sidebarPanel = {
@@ -279,9 +279,10 @@ export class ImageTool extends BaseTool {
 				</div>
 				<div class="mirror-actions">
 					<button type="button" class="btn-mirror-cancel image-replace">Replace Image</button>
+					<button type="button" class="btn-mirror-cancel image-replace-link" title="Replace the image with one from the web">From Link…</button>
 					<button type="button" class="btn-mirror-cancel image-convert" ${image.objectUrl ? '' : 'disabled'}>Convert to Primitives</button>
 				</div>
-				${image.objectUrl ? '' : '<div class="mirror-hint">Choose the local image file to restore the reference.</div>'}
+				${image.objectUrl ? '' : '<div class="mirror-hint">Choose the image file or give its link to restore the reference.</div>'}
 			</div>
 		`;
 	}
@@ -290,9 +291,14 @@ export class ImageTool extends BaseTool {
 		this.container = container;
 		container.querySelector('.image-close')?.addEventListener('click', () => this.cancel());
 		container.querySelector('.image-convert')?.addEventListener('click', () => this.openConvertModal());
-		container.querySelector('.image-replace')?.addEventListener('click', () => {
-			if (this.imageId) this.replaceImage(this.imageId);
-		});
+		for (const [button, byLink] of [
+			['.image-replace', false],
+			['.image-replace-link', true],
+		] as const) {
+			container.querySelector(button)?.addEventListener('click', () => {
+				if (this.imageId) this.replaceImage(this.imageId, byLink);
+			});
+		}
 		container.querySelector('.image-tool-card')?.addEventListener('keydown', event => {
 			const e = event as KeyboardEvent;
 			if (e.key !== 'Escape') return;

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { AgentError, readConnectionCode, type AgentStatus } from '../../src/automation/protocol';
 import { readPairing } from '../src/pairing';
-import { FakeTab, launch, pairingFile } from './helpers';
+import { FakeTab, launch, pairingFile, serveFiles } from './helpers';
 
 const status: AgentStatus = {
 	sketch: {
@@ -218,4 +218,36 @@ test('the file of an image goes to the tab with the edit', async context => {
 		assert.deepEqual([isError, value.error], [true, error]);
 	}
 	assert.equal(tab.received.length, asked);
+});
+
+test('drawings and images come by a link too', async context => {
+	const png = Buffer.from([137, 80, 78, 71, 0, 255]);
+	const { base, asked: requests } = await serveFiles(context, { '/plate.svg': { body: '<svg>é</svg>' }, '/plan': { body: png }, '/page': { body: '<html></html>' } });
+	const file = pairingFile(context);
+	const { call } = await launch(context, ['--pairing', file, '--local-links']);
+	const asked: [string, any][] = [];
+	const tab = await FakeTab.open(readPairing(file)!, (command, params) => {
+		asked.push([command, params]);
+		return { done: command };
+	});
+	context.after(() => tab.socket.terminate());
+	await tab.welcomed();
+	const edit = (...operations: unknown[]) => call('edit_sketch', { expectedVersion: 'a-1', label: 'Underlay', operations });
+	assert.deepEqual((await call('open_file', { url: `${base}/plate.svg` })).value, { url: `${base}/plate.svg`, done: 'openFile' });
+	assert.equal((await edit({ op: 'place_image', url: `${base}/plan`, width: 50 }, { op: 'set_image', id: 'Image-1', url: `${base}/plan` })).isError, false);
+	const sent = { name: 'plan.png', data: png.toString('base64') };
+	assert.deepEqual(asked[0], ['openFile', { name: 'plate.svg', content: '<svg>é</svg>' }]);
+	assert.deepEqual(asked[1][1].operations, [{ op: 'place_image', width: 50, file: sent }, { op: 'set_image', id: 'Image-1', file: sent }]);
+
+	const refusals = [
+		await call('open_file'), await call('open_file', { path: 'a.svg', url: `${base}/plate.svg` }), await edit({ op: 'place_image', width: 5 }),
+		await call('open_file', { url: `${base}/page` }), await call('open_file', { url: `${base}/none` }),
+	];
+	assert.deepEqual(refusals.map(({ value }) => value.error), ['invalid_request', 'invalid_request', 'invalid_request', 'failed', 'not_found']);
+	assert.equal(asked.length, 2);
+
+	const { call: guarded } = await launch(context, ['--pairing', pairingFile(context)]);
+	const before = requests.length;
+	assert.equal((await guarded('open_file', { url: `${base}/plate.svg` })).value.error, 'not_allowed');
+	assert.equal(requests.length, before);
 });

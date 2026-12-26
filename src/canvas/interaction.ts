@@ -188,7 +188,7 @@ export class CanvasInteraction implements SelectInteractionHost {
 		isNew?: boolean
 	) => boolean | void;
 	onToolChange?: (tool: ToolType) => void;
-	onReplaceImage?: (id: string) => void;
+	onReplaceImage?: (id: string, byLink: boolean) => void;
 	onConfirmConstraintDelete?: (constraints: IConstraint[]) => Promise<'delete-geometry' | 'keep-geometry' | 'cancel'>;
 	onConstructionChange?: (isActive: boolean, type: AuxiliaryLineType) => void;
 	isSnappingEnabled = true;
@@ -395,7 +395,7 @@ export class CanvasInteraction implements SelectInteractionHost {
 		this.viewport = viewport;
 		this.renderer = renderer;
 		this.highlightManager = new HighlightManager(this.svg, () => this.createToolContext());
-		this.tools = createToolMap(id => this.onReplaceImage?.(id));
+		this.tools = createToolMap((id, byLink) => this.onReplaceImage?.(id, byLink));
 
 		this.bindEvents();
 		this.sketch.onChange(() => {

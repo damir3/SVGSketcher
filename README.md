@@ -35,9 +35,11 @@ Choose **File → Export DXF…** to pass a drawing to CAD, laser cutting, or CN
 
 Open a DXF the same way as an SVG. The import reads lines, circles, arcs, ellipses, polylines, splines, points, and blocks, and converts the units of the file to millimeters. Hatches, text, and dimensions are left out, and a message lists what was skipped. Binary DXF is not supported.
 
-Choose **File → Add Image…** to place a reference image. Adjust its size and opacity, then choose **Convert to Primitives** to preview the trace. Use **Outline** for the boundaries of filled shapes or **Centerline** for the middle of each stroke.
+To open an SVG or DXF from the web, choose **File → Open from Link…**. A link to the page of a file on GitHub works too. The browser gets the file only if its site lets other sites read it. If not, download the file and open it from your computer.
 
-The SVG links to reference images by filename. Keep them next to the SVG for viewing in other apps. When you reopen the sketch in SVG Sketcher, use **Replace Image** to reconnect each local file, or ask a connected AI agent to do it.
+Choose **File → Add Image…** to place a reference image, or **File → Add Image from Link…** for one from the web. Adjust its size and opacity, then choose **Convert to Primitives** to preview the trace. Use **Outline** for the boundaries of filled shapes or **Centerline** for the middle of each stroke.
+
+The SVG links to reference images by filename. Keep them next to the SVG for viewing in other apps. When you reopen the sketch in SVG Sketcher, use **Replace Image** to reconnect each local file or **From Link…** to get it from the web, or ask a connected AI agent to do it.
 
 ## Shortcuts
 
@@ -109,7 +111,7 @@ An AI agent that controls your browser can draw and edit in the live demo. There
 1. Open the [live demo](https://damir3.github.io/SVGSketcher/) in the browser that the agent controls.
 2. Tell the agent what to draw, for example: “Run `svgSketcher.help()` on this page, then draw a 60 × 40 mm plate with a 12 mm hole in the middle.”
 
-You see each change as it is made, and **Undo** takes it back like your own. Opening and saving files stays up to you.
+You see each change as it is made, and **Undo** takes it back like your own. The agent can open drawings and add images by a link. Files on your computer stay up to you.
 
 If your agent cannot control a browser, or should work with files itself, connect it [through a local server](./docs/ai-agents.md#mcp-server). The [AI agent guide](./docs/ai-agents.md) has the details of both ways.
 

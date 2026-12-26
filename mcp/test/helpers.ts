@@ -1,6 +1,8 @@
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer, type OutgoingHttpHeaders } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -59,6 +61,30 @@ export function attempt(url: string, options: { origin?: string; headers?: Recor
 		socket.once('unexpected-response', (request, response) => { request.destroy(); resolve(String(response.statusCode)); });
 		socket.once('error', error => resolve(error.message));
 	});
+}
+
+interface ServedFile {
+	status?: number;
+	headers?: OutgoingHttpHeaders;
+	body?: string | Uint8Array;
+	/** The answer does not come. */
+	never?: boolean;
+}
+
+/** A site on this computer, and what it was asked for. */
+export async function serveFiles(context: TestContext, files: Record<string, ServedFile>) {
+	const asked: string[] = [];
+	const server = createServer(({ url = '' }, response) => {
+		asked.push(url);
+		const { status = 200, headers, body, never } = files[url.replace(/\?.*/, '')] ?? { status: 404 };
+		if (!never) response.writeHead(status, headers).end(body);
+	});
+	await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+	context.after(() => {
+		server.closeAllConnections();
+		server.close();
+	});
+	return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, asked };
 }
 
 /** A client with the server running for it. */
