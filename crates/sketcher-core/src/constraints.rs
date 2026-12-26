@@ -40,6 +40,7 @@ enum ConstraintKind {
     PointOnSpline,
     AutomaticSplineHandles,
     CircleDistance,
+    OffsetNormalPoint,
 }
 
 impl TryFrom<usize> for ConstraintKind {
@@ -80,6 +81,7 @@ impl TryFrom<usize> for ConstraintKind {
             29 => PointOnSpline,
             30 => AutomaticSplineHandles,
             31 => CircleDistance,
+            32 => OffsetNormalPoint,
             _ => return Err("Unknown native constraint kind"),
         })
     }
@@ -284,6 +286,11 @@ impl Constraint {
                 let (dx, dy) = (p[4] - p[2], p[5] - p[3]);
                 let left = (dx * (p[1] - p[3]) - dy * (p[0] - p[2])) / dx.hypot(dy).max(1e-9);
                 out.push((left - self.b * self.a) * w);
+            }
+            OffsetNormalPoint => {
+                let (dx, dy) = (p[6] - p[4], p[7] - p[5]);
+                let along = (p[0] - p[2]) * dx + (p[1] - p[3]) * dy;
+                out.push(along / dx.hypot(dy).max(1e-9) * w);
             }
             OffsetCircle if self.refs.len() == 2 => out.push((p[0] - p[1] - self.b * self.a) * w),
             OffsetCircle => out.extend_from_slice(&[
@@ -533,8 +540,8 @@ impl Constraint {
                     add_axis_derivatives(&mut add, 8, [o2 * a, o2 * b], [o2 * c, o2 * e], w);
                 }
             }
-            OffsetLineEndpoint => {
-                for (row, col, val) in self.offset_line_jacobian(p) {
+            OffsetLineEndpoint | OffsetNormalPoint => {
+                for (row, col, val) in self.offset_point_jacobian(p) {
                     emit(row, col, val);
                 }
             }
@@ -650,7 +657,7 @@ impl Constraint {
 
     fn geometric_jacobian_into(&self, p: &[f64], emit: &mut impl FnMut(usize, usize, f64)) {
         match self.kind {
-            OffsetLineEndpoint => self.numeric_jacobian_into(p, emit),
+            OffsetLineEndpoint | OffsetNormalPoint => self.numeric_jacobian_into(p, emit),
             OffsetCircle if self.refs.len() == 2 => {
                 let w = self.weight;
                 if w.abs() > 1e-12 {
@@ -682,7 +689,7 @@ impl Constraint {
         }
     }
 
-    fn offset_line_jacobian(&self, p: &[f64]) -> Vec<(usize, usize, f64)> {
+    fn offset_point_jacobian(&self, p: &[f64]) -> Vec<(usize, usize, f64)> {
         let initial = self.residuals(p)[0];
         let mut trial = p.to_vec();
         let mut entries = Vec::new();
@@ -844,7 +851,7 @@ impl Program {
                 Coincident | Horizontal | Vertical | Distance => 4,
                 Radius => 1,
                 EqualLength | Parallel | Perpendicular | Collinear | PointOnEllipse | Symmetry
-                | CircularPatternPoint => 8,
+                | CircularPatternPoint | OffsetNormalPoint => 8,
                 OffsetCircle if count == 2 => 2,
                 CircleDistance | Midpoint | PointOnLine | TangentCircleCircle
                 | PointToLineDistance | OffsetLineEndpoint | OffsetCircle => 6,
@@ -1513,6 +1520,22 @@ mod tests {
         c.refs[2].index = Some(0);
         c.refs[3].index = Some(1);
         assert!(c.jacobian(&[0.0, 0.0, 0.0, 0.0, 10.0, 0.0]).is_empty());
+    }
+
+    #[test]
+    fn offset_normal_point_moves_only_the_child_but_counts_parent_freedom() {
+        let indices: Vec<_> = (0..8).map(Some).collect();
+        let c = constraint(OffsetNormalPoint, 0.0, 0.0, &indices);
+        // The point is 2 past the foot of the normal from the center (3, 4) to a horizontal line.
+        let p = [5.0, -1.0, 3.0, 4.0, 0.0, 0.0, 10.0, 0.0];
+        assert_eq!(c.residuals(&p), vec![2.0]);
+        let jacobian = c.jacobian(&p);
+        assert_eq!(jacobian.len(), 1);
+        assert_eq!((jacobian[0].0, jacobian[0].1), (0, 0));
+        assert!((jacobian[0].2 - 1.0).abs() < 1e-8);
+        let mut columns = Vec::new();
+        c.geometric_jacobian_into(&p, &mut |_, column, _| columns.push(column));
+        assert_eq!(columns, vec![0, 2, 5, 7]);
     }
 
     #[test]

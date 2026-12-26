@@ -1,5 +1,5 @@
 use super::{
-    ConstraintKind::{OffsetCircle, OffsetLineEndpoint, OffsetSplinePoint},
+    ConstraintKind::{OffsetCircle, OffsetLineEndpoint, OffsetNormalPoint, OffsetSplinePoint},
     Program,
 };
 use crate::{dependency::Rule, matrix::SparseRows};
@@ -14,7 +14,7 @@ impl Program {
                 continue;
             }
             let slots: &[usize] = match c.kind {
-                OffsetLineEndpoint | OffsetSplinePoint => &[0, 1],
+                OffsetLineEndpoint | OffsetNormalPoint | OffsetSplinePoint => &[0, 1],
                 OffsetCircle if c.refs.len() == 2 => &[0],
                 OffsetCircle => &[0, 1, 4],
                 _ => continue,
@@ -60,11 +60,14 @@ impl Program {
                 .checked_sub(1)
                 .ok_or("Missing dependency policy")?;
             let rule = &rules[rule_index];
+            // Offset formulas also hold arc endpoints at smooth junctions, under the policy of the arc.
+            let is_offset = matches!(
+                c.kind,
+                OffsetLineEndpoint | OffsetNormalPoint | OffsetCircle | OffsetSplinePoint
+            );
             if c.row + c.equations() > rule.row + rule.count
-                || (matches!(
-                    c.kind,
-                    OffsetLineEndpoint | OffsetCircle | OffsetSplinePoint
-                ) != (rule.mode == 2))
+                || (rule.mode == 2 && !is_offset)
+                || (rule.mode == 1 && is_offset)
             {
                 return Err("Dependency policy does not match constraint rows");
             }
@@ -106,6 +109,10 @@ impl Program {
                         }
                     }
                 }
+            } else if geometric {
+                c.geometric_jacobian_into(&p, &mut |equation, column, value| {
+                    rows[c.row + equation].push((column, value));
+                });
             } else {
                 c.jacobian_into(&p, &mut |equation, column, value| {
                     rows[c.row + equation].push((column, value));

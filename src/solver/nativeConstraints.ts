@@ -34,6 +34,7 @@ import type { IConstraint } from './types';
 import { type Description, point, scalar, constant } from './nativeConstraintData';
 import { describePatternConstraint } from './nativePatterns';
 import { describeSplineConstraint } from './nativeSplines';
+import { arcEndpointKey, smoothOffsetJunctions } from './offsetJunctions';
 import { AutomaticSplineHandlesConstraint } from './constraints/automaticSplineHandles';
 import { readParamPoint } from './constraints/base';
 export interface ConstraintRow {
@@ -344,6 +345,7 @@ export function compileNativeConstraints(
 		hardRow = 0,
 		nativeCount = 0;
 	let contacts: ReturnType<typeof circularContacts> | undefined;
+	const smoothJunctions = smoothOffsetJunctions(constraints, values);
 	for (const constraint of constraints) {
 		if (constraint.isReference) continue;
 		let description = descriptions?.get(constraint) ?? describeNativeConstraint(constraint);
@@ -362,6 +364,22 @@ export function compileNativeConstraints(
 						new PerpendicularConstraint(constraint.id, lineP1Id, lineP2Id, circleCenterId, contact)
 					);
 				}
+			}
+		}
+		if (constraint instanceof ArcEndpointsConstraint && description && !constraint.isSoft && smoothJunctions.size) {
+			const { arcId, centerId, startPointId, endPointId } = constraint;
+			const ends = [startPointId, endPointId].map(id => smoothJunctions.get(arcEndpointKey(arcId, id)));
+			if (ends.some(Boolean)) {
+				description = [startPointId, endPointId].map(
+					(id, i) =>
+						ends[i] ?? {
+							kind: 9,
+							refs: [...point(id), ...point(centerId), scalar(`${arcId}.r`, 10)],
+							a: 0,
+							b: 0,
+							equations: 1,
+						}
+				);
 			}
 		}
 		const count = constraint.getEquationsCount();
