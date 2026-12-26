@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { loadFontAsync } from '../src/canvas/fonts';
-import { nurbsToBezier } from '../src/math/nurbs';
+import { clampCubic, nurbsToBezier } from '../src/math/nurbs';
 import { getSplinePointAtParam } from '../src/math/spline';
 import { Vec2 } from '../src/math/vector';
 import { SketchDocument } from '../src/model/sketch';
@@ -133,6 +133,129 @@ test('DXF keeps the shape of fit and control splines', () => {
 			segment.forEach((p, j) => nearPoint(b.bezierSegments[i][j], p.x, p.y, 1e-5))
 		);
 	}
+});
+
+/** The numbers with a group code in the only SPLINE of a DXF. */
+function splineNumbers(content: string, code: number): number[] {
+	const lines = content.split(/\r?\n/);
+	const start = lines.indexOf('SPLINE');
+	assert.ok(start > 0);
+	assert.equal(lines.indexOf('SPLINE', start + 1), -1);
+	const numbers: number[] = [];
+	for (let i = start + 1; lines[i] !== '0'; i += 2) if (Number(lines[i]) === code) numbers.push(Number(lines[i + 1]));
+	return numbers;
+}
+
+const splineRecord = (flags: number, points: number[][], knots: number[]) => [
+	...[0, 'SPLINE', 70, flags, 71, 3, 72, knots.length, 73, points.length],
+	...knots.flatMap(knot => [40, knot]),
+	...points.flatMap(([x, y]) => [10, x, 20, y]),
+];
+
+const controlPoints = (sketch: SketchDocument) =>
+	only(sketch.splines).pointIds.map(id => [point(sketch, id).x, point(sketch, id).y]);
+
+const LOOP = [
+	[0, 0],
+	[10, 30],
+	[40, 25],
+	[45, -5],
+	[20, -20],
+	[0, 0],
+];
+
+test('DXF keeps control splines open or closed, with their knots and control points', () => {
+	const uneven = [0, 0, 0, 0, 1 / 3, 0.1 + 0.6, 1, 1, 1, 1];
+	const open = [...LOOP.slice(0, -1), [-30, -10]];
+	const cases: Array<{ points: number[][]; closed: boolean; knots?: number[] }> = [
+		{ points: open, closed: false },
+		{ points: open, closed: false, knots: uneven },
+		// The ends of an open spline may meet.
+		{ points: LOOP, closed: false, knots: uneven },
+		{ points: LOOP, closed: true },
+		{ points: LOOP, closed: true, knots: uneven },
+		{ points: LOOP, closed: true, knots: [-2, -2, -2, -2, 1.5, 1.5, 7, 7, 7, 7] },
+		{ points: [LOOP[0], LOOP[1], LOOP[3], LOOP[0]], closed: true, knots: [0, 0, 0, 0, 5, 5, 5, 5] },
+	];
+	for (const { points, closed, knots } of cases) {
+		const source = new SketchDocument();
+		const meets = points[0].join() === points.at(-1)!.join();
+		const ids = (meets ? points.slice(0, -1) : points).map(([x, y]) => source.addPoint(new Vec2(x, y)).id);
+		if (meets) ids.push(ids[0]);
+		const before = source.addControlSpline(ids, false, undefined, closed, knots);
+		assert.equal(before.isClosed, closed);
+
+		const { content } = source.exportDXF();
+		assert.deepEqual(splineNumbers(content, 70), [closed ? 9 : 8]);
+		const result = load(content);
+		const after = only(result.splines);
+		assert.equal(after.splineType, 'control');
+		assert.equal(after.isClosed, closed);
+		assert.equal(after.pointIds[0] === after.pointIds.at(-1), meets);
+		assert.deepEqual(after.knots, knots ?? [0, 0, 0, 0, 1, 2, 3, 3, 3, 3]);
+		assert.deepEqual(controlPoints(result), points);
+		assert.equal(result.exportDXF().content, content);
+	}
+});
+
+test('DXF keeps a control spline open if its ends differ, whatever its closed flag says', () => {
+	const knots = [0, 0, 0, 0, 1, 1, 1, 1];
+	const sketch = load(dxf(splineRecord(9, LOOP.slice(0, 4), knots)));
+	assert.equal(only(sketch.splines).isClosed, false);
+	assert.deepEqual(only(sketch.splines).knots, knots);
+	assert.deepEqual(controlPoints(sketch), LOOP.slice(0, 4));
+});
+
+test('DXF keeps periodic splines closed, with their shape and the knots of their period', () => {
+	const ring = LOOP.slice(0, -1);
+	const wrapped = [...ring, ...ring.slice(0, 3)];
+	const uniform = Array.from({ length: wrapped.length + 4 }, (_, i) => i - 3);
+	// The gaps between the knots repeat with the period as well.
+	const gaps = [1, 0.5, 2, 0.75, 1.25];
+	const uneven = [0];
+	for (let i = 0; i < wrapped.length + 3; i++) uneven.push(uneven[i] + gaps[i % gaps.length]);
+	for (const flags of [11, 2, 1]) {
+		for (const knots of [uniform, uneven]) {
+			const imported = load(dxf(splineRecord(flags, wrapped, knots)));
+			const result = load(imported.exportDXF().content);
+			const exact = nurbsToBezier({ degree: 3, points: wrapped.map(([x, y]) => ({ x, y })), knots }, 1e-3);
+			const [from, to] = [knots[3], knots[wrapped.length]];
+			const inner = knots.slice(4, wrapped.length);
+			for (const sketch of [imported, result]) {
+				const spline = only(sketch.splines);
+				assert.equal(spline.splineType, 'control');
+				assert.equal(spline.isClosed, true);
+				assert.deepEqual(spline.knots, [from, from, from, from, ...inner, to, to, to, to]);
+				const { bezierSegments } = spline.toGeoCurve(sketch)!;
+				assert.equal(bezierSegments.length, exact.length);
+				exact.forEach((segment, i) => segment.forEach((p, j) => nearPoint(bezierSegments[i][j], p.x, p.y, 1e-9)));
+			}
+		}
+	}
+});
+
+test('clamping a cubic spline changes only what its ends need', () => {
+	const points = [...LOOP, [-20, 10], [-30, 40]].map(([x, y]) => ({ x, y }));
+	const curve = (points: readonly { x: number; y: number }[], knots: number[]) =>
+		nurbsToBezier({ degree: 3, points, knots }, 1e-3).flat();
+	for (const knots of [
+		[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+		[0, 0, 0, 0, 1, 2, 2, 3, 4, 4, 4, 4],
+		// Only one end needs it, or an end knot is repeated already.
+		[0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8],
+		[0, 1, 2, 2, 3, 4, 5, 6, 7, 7, 8, 9],
+		[0, 2, 2, 2, 3, 4, 5, 6, 7, 7, 7, 9],
+	]) {
+		const clamped = clampCubic(points, knots)!;
+		assert.equal(clamped.knots.length, clamped.points.length + 4);
+		const [before, after] = [curve(points, knots), curve(clamped.points, clamped.knots)];
+		assert.equal(after.length, before.length);
+		before.forEach((p, i) => nearPoint(after[i], p.x, p.y, 1e-9));
+		assert.deepEqual(clamped.points.slice(3, 5).map(p => [p.x, p.y]), LOOP.slice(3, 5));
+	}
+	assert.equal(clampCubic(points, [0, 1]), null);
+	assert.equal(clampCubic(points.slice(0, 4), [0, 1, 2, 3, 3, 4, 5, 6]), null);
+	assert.equal(clampCubic(points.slice(0, 4), [0, 0, 0, 0, 1, 1, 1, NaN]), null);
 });
 
 test('DXF export converts units and the import converts them back', () => {

@@ -87,6 +87,43 @@ function toMiddleCubic(curve: readonly Weighted[]): BezierSegment {
 	return [start, start.clone().addScaledVector(out, a), end.clone().addScaledVector(back, b), end];
 }
 
+/**
+ * The same cubic B-spline with knots repeated at its ends, so that it starts and ends at a control point. Knots between
+ * the ends stay as they are, and so do the control points that only they affect. Returns null for invalid knots.
+ */
+export function clampCubic(
+	points: readonly XY[],
+	knots: readonly number[]
+): { points: Vec2[]; knots: number[] } | null {
+	const count = points.length;
+	if (count < 4 || knots.length !== count + 4) return null;
+	if (knots.some((knot, i) => !Number.isFinite(knot) || (i > 0 && knot < knots[i - 1]))) return null;
+	const start = knots[3];
+	const end = knots[count];
+	if (start >= end) return null;
+
+	let controls = points.map(Vec2.from);
+	const all = [...knots];
+	for (const at of [start, end]) {
+		for (let repeated = all.filter(knot => knot === at).length; repeated < 3; repeated++) {
+			const span = all.lastIndexOf(at);
+			const kept = span - repeated;
+			const added: Vec2[] = [];
+			for (let i = span - 2; i <= kept; i++) {
+				added.push(controls[i - 1].clone().lerp(controls[i], (at - all[i]) / (all[i + 3] - all[i])));
+			}
+			controls = [...controls.slice(0, span - 2), ...added, ...controls.slice(kept)];
+			all.splice(span + 1, 0, at);
+		}
+	}
+	// The curve passes through the control point whose three knots are equal.
+	const ends = (knot: number) => [knot, knot, knot, knot];
+	return {
+		points: controls.slice(all.lastIndexOf(start) - 3, all.indexOf(end)),
+		knots: [...ends(start), ...knots.filter(knot => knot > start && knot < end), ...ends(end)],
+	};
+}
+
 const MAX_SPLITS = 10;
 
 /** Whether a cubic runs within `tolerance` of a curve, however differently the two are parameterized. */

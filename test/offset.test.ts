@@ -284,6 +284,25 @@ describe('Offset Geometry Calculation', () => {
 		assert.ok(Math.abs(h2.x - -3) < 1e-4, `h2.x was ${h2.x}, expected -3`);
 	});
 
+	it('offsets a closed control spline like one that only ends where it starts', () => {
+		const offsets = [false, true].map(closed => {
+			const sketch = new SketchDocument();
+			const ids = [
+				[0, 0],
+				[0, 100],
+				[120, 110],
+				[100, 0],
+			].map(([x, y]) => sketch.addPoint({ x, y }).id);
+			const spline = sketch.addControlSpline([...ids, ids[0]], false, undefined, closed);
+			assert.equal(spline.isClosed, closed);
+			const chain = toggleOrExtendChain(sketch, null, spline.id, 'spline', true)!;
+			const geom = calculateOffsetGeometry(sketch, chain, 'one_side', 5, 5, false);
+			assert.ok(geom.isValid);
+			return geom.sides[0].primitives;
+		});
+		assert.deepEqual(offsets[1], offsets[0]);
+	});
+
 	it('correctly offsets a control point spline (B-spline) rather than treating it as a fit spline', () => {
 		const sketch = new SketchDocument();
 		const p0 = sketch.addPoint({ x: -50, y: 0 });

@@ -26,6 +26,7 @@ import {
 	type GeoSegment,
 	type GeoEllipse,
 } from '../src/math/intersection';
+import { executeExtend, findExtendCandidate } from '../src/math/extend';
 
 describe('Spline Mathematics', () => {
 	it('bsplineToBezier converts cubic B-spline to Bezier segments', () => {
@@ -742,6 +743,55 @@ describe('Spline Intersections, Trim, and Break', () => {
 
 		const sp = sketch.addControlSpline([p0.id, p1.id, p2.id, p3.id, p0.id]);
 		assert.equal(sp.isClosed, false);
+	});
+
+	it('a control spline asked to be closed is closed only if it ends at its first point', () => {
+		const sketch = new SketchDocument();
+		const ids = [
+			[0, 0],
+			[0, 100],
+			[100, 100],
+			[100, 0],
+		].map(([x, y]) => sketch.addPoint({ x, y }).id);
+		assert.equal(sketch.addControlSpline(ids, false, undefined, true).isClosed, false);
+
+		const spline = sketch.addControlSpline([...ids, ids[0]], false, undefined, true);
+		assert.equal(spline.isClosed, true);
+		assert.equal(sketch.copySpline(spline, id => id).isClosed, true);
+		const reopened = new SketchDocument();
+		reopened.restoreSnapshot(sketch.takeSnapshot());
+		assert.equal(reopened.splines.get(spline.id)!.isClosed, true);
+	});
+
+	it('a closed control spline stays closed without one of its points, and not once it is extended', () => {
+		const build = () => {
+			const sketch = new SketchDocument();
+			const ids = [
+				[0, 0],
+				[0, 100],
+				[100, 120],
+				[100, 0],
+			].map(([x, y]) => sketch.addPoint({ x, y }).id);
+			return { sketch, ids, spline: sketch.addControlSpline([...ids, ids[0]], false, undefined, true) };
+		};
+		for (const removed of [0, 2]) {
+			const { sketch, ids, spline } = build();
+			sketch.removeEntity(ids[removed]);
+			const left = ids.filter((_, i) => i !== removed);
+			assert.deepEqual(spline.pointIds, [...left, left[0]]);
+			assert.equal(spline.isClosed, true);
+			assert.equal(spline.tangentLineIds!.length, 3);
+			sketch.removeEntity(left[1]);
+			assert.equal(sketch.splines.size, 0);
+		}
+
+		const { sketch, spline } = build();
+		const curves = getAllGeoCurves(sketch);
+		const candidate = findExtendCandidate(sketch, curves.find(c => c.id === spline.id)!, curves, new Vec2(0, 0));
+		assert.ok(candidate);
+		executeExtend(sketch, candidate);
+		assert.notEqual(spline.pointIds[0], spline.pointIds.at(-1));
+		assert.equal(spline.isClosed, false);
 	});
 
 	it('trim on control spline allows trimming start [0, u] and end [u, 1] without distortion', () => {

@@ -59,7 +59,7 @@ function collect(sketch: SketchDocument, extraIds: readonly (string | undefined)
 	for (const a of sketch.ellipticalArcs.values())
 		if (!a.isConstruction) primitive(a.id, 'elliptical_arc', a.startPointId, a.endPointId);
 	for (const s of sketch.splines.values())
-		if (!s.isConstruction && !s.isClosed && s.pointIds.length >= 2)
+		if (!s.isConstruction && !s.isSmoothLoop && s.pointIds.length >= 2)
 			primitive(s.id, 'spline', s.pointIds[0], s.pointIds.at(-1)!);
 	for (const id of extraIds) if (id !== undefined) add(id);
 	const points = ids.map(id => {

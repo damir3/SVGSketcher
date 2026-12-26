@@ -104,7 +104,7 @@ export function getPrimitiveEndpoints(
 	}
 	if (type === 'spline') {
 		const s = sketch.splines.get(id);
-		if (!s || s.isClosed || s.pointIds.length < 2) return null;
+		if (!s || s.isSmoothLoop || s.pointIds.length < 2) return null;
 		return { p1Id: s.pointIds[0], p2Id: s.pointIds[s.pointIds.length - 1] };
 	}
 	return null;
@@ -306,7 +306,7 @@ export function toggleOrExtendChain(
 		}
 		if (primitiveType === 'spline') {
 			const s = sketch.splines.get(primitiveId);
-			if (s?.isClosed) {
+			if (s?.isSmoothLoop) {
 				return {
 					items: [{ id: primitiveId, type: 'spline' }],
 					isClosed: true,
@@ -448,7 +448,7 @@ function collectOffsetItem(sketch: SketchDocument, item: ChainItem, graph: () =>
 		result.curve = spline.toGeoCurve(sketch);
 		result.reversed =
 			!!item.reversed || !!(item.startPointId && graph().group(item.startPointId).has(spline.pointIds.at(-1)!));
-		result.endpointReversed = !!item.reversed || (!spline.isClosed && result.reversed);
+		result.endpointReversed = !!item.reversed || (!spline.isSmoothLoop && result.reversed);
 		return result;
 	}
 	if (item.type === 'line') {

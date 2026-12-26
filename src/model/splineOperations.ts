@@ -139,12 +139,16 @@ export function addFitSpline(
 	return spline;
 }
 
+/**
+ * A control spline is closed only if asked for, and only if it ends at its first point: knots belong to a certain
+ * number of points, so none is added to close it.
+ */
 export function addControlSpline(
 	sketch: SketchDocument,
 	pointIds: string[],
 	isConstruction = false,
 	id?: string,
-	_isClosed?: boolean,
+	isClosed = false,
 	knots?: number[],
 	tangentLineIds?: string[]
 ): SketchSpline {
@@ -172,7 +176,7 @@ export function addControlSpline(
 		pointIds: actualPointIds,
 		tangentLineIds: actualTangentLineIds,
 		knots: knots ? [...knots] : undefined,
-		isClosed: false,
+		isClosed: isClosed && actualPointIds.length > 2 && actualPointIds[0] === actualPointIds.at(-1),
 		isConstruction,
 	});
 	sketch.splines.set(sid, spline);
@@ -187,7 +191,7 @@ export function copySpline(
 ): SketchSpline {
 	const pointIds = source.pointIds.map(mapPoint);
 	if (source.splineType === 'control') {
-		return addControlSpline(sketch, pointIds, source.isConstruction, undefined, false, source.knots);
+		return addControlSpline(sketch, pointIds, source.isConstruction, undefined, source.isClosed, source.knots);
 	}
 
 	const constraints = [...sketch.constraints.values()];
@@ -431,7 +435,9 @@ export function removePointFromSplines(sketch: SketchDocument, pointId: string, 
 		if (!spline.pointIds.includes(pointId)) continue;
 		if (spline.splineType === 'control') {
 			const remaining = spline.pointIds.filter(pid => pid !== pointId);
-			if (remaining.length >= 2) {
+			// Without its first point, which is also the last one, a closed spline starts at the next point.
+			if (spline.isClosed && remaining.length && remaining[0] !== remaining.at(-1)) remaining.push(remaining[0]);
+			if (remaining.length >= (spline.isClosed ? 4 : 2)) {
 				spline.pointIds = remaining;
 				delete spline.knots;
 				if (spline.tangentLineIds) {

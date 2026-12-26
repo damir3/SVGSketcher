@@ -399,6 +399,7 @@ function extendControlSpline(
 			: oldBoundaryPt.clone().addScaledVector(delta, 1 / 3);
 	const e1Pt = sketch.addPoint(e1Pos);
 	const e2Pt = sketch.addPoint(e2Pos);
+	spline.isClosed = false;
 
 	if (oldPts.length < 4 && oldCurve && oldCurve.bezierSegments.length === 1) {
 		// Low-degree (< 4 pts) B-splines ignore knots in bsplineToBezier; elevate the existing span cleanly.

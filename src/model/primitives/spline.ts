@@ -63,6 +63,14 @@ export class SketchSpline implements ISketchPrimitive {
 		}
 	}
 
+	/**
+	 * Whether the curve runs smoothly through its seam. A closed control spline may have a corner there, so tools edit it
+	 * as an open curve whose ends meet.
+	 */
+	get isSmoothLoop(): boolean {
+		return !!this.isClosed && this.splineType === 'fit';
+	}
+
 	toGeoCurve(sketch: any): GeoSpline | null {
 		const pts: Vec2[] = [];
 		for (const pid of this.pointIds) {
@@ -97,7 +105,7 @@ export class SketchSpline implements ISketchPrimitive {
 			points: pts,
 			tangentLineIds: this.tangentLineIds ? [...this.tangentLineIds] : undefined,
 			bezierSegments,
-			isClosed: this.splineType === 'control' ? false : this.isClosed,
+			isClosed: this.isSmoothLoop,
 			isConstruction: this.isConstruction,
 		};
 	}

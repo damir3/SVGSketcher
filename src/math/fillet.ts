@@ -617,6 +617,7 @@ function trimOrExtendPrimitive(
 		const oldPt = sketch.points.get(oldPointId);
 		const newPt = sketch.points.get(newCutPointId);
 		if (spline.splineType === 'control') {
+			spline.isClosed = false;
 			const handleLineId = isNearStart
 				? spline.tangentLineIds?.[0]
 				: spline.tangentLineIds?.[spline.tangentLineIds.length - 1];

@@ -1,5 +1,5 @@
 import { DRAWING_LINE_STYLES } from '../../canvas/styles';
-import { nurbsToBezier } from '../../math/nurbs';
+import { clampCubic, nurbsToBezier } from '../../math/nurbs';
 import type { BezierSegment } from '../../math/spline';
 import { Vec2, type XY } from '../../math/vector';
 import { DRAWING_LINE_TYPES, getRoundCurveLineType, type DrawingLineType, type EditableLineType } from '../lineTypes';
@@ -358,10 +358,14 @@ class DxfGeometryBuilder {
 		const knots = numbers(40);
 		const weights = numbers(41);
 		const isRational = weights.length > 0 && weights.some(w => w !== weights[0]);
-		if (degree === 3 && !isRational && isControlSpline(points.length, knots)) {
-			const last = points.length - 1;
-			const ids = points.map((p, i) => (i === 0 || i === last ? this.getEnd(p) : this.sketch.addPoint(p).id));
-			this.sketch.addControlSpline(ids, isConstruction, undefined, false, knots);
+		// Periodic splines, and others whose ends are between their control points, get control points at the ends.
+		const cubic = degree === 3 && !isRational ? clampCubic(points, knots) : null;
+		if (cubic && isControlSpline(cubic.points.length, cubic.knots)) {
+			const last = cubic.points.length - 1;
+			const ids = cubic.points.map((p, i) => (i === 0 || i === last ? this.getEnd(p) : this.sketch.addPoint(p).id));
+			// A periodic spline is closed too, though not every program sets both flags.
+			const closed = (getNumber(record, 70) & 3) !== 0;
+			this.sketch.addControlSpline(ids, isConstruction, undefined, closed, cubic.knots);
 			return;
 		}
 		let segments: BezierSegment[];

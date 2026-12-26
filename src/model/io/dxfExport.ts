@@ -39,6 +39,12 @@ function formatValue(code: number, value: string | number): string {
 	return real === '-0.0' ? '0.0' : real;
 }
 
+/** Knots keep every digit, so that a spline read back has the same ones. */
+function formatKnot(knot: number): string {
+	const text = String(knot);
+	return text.includes('e') ? formatValue(40, knot) : text.includes('.') ? text : `${text}.0`;
+}
+
 const toDegrees = (radians: number) => ((((radians * 180) / Math.PI) % 360) + 360) % 360;
 
 /** Writes the geometry of a sketch as an ASCII DXF for AutoCAD 2000, the oldest version most software reads. */
@@ -85,7 +91,7 @@ export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOpti
 			[72, knots.length],
 			[73, controlPoints.length],
 			[74, 0],
-			...knots.map((knot): Tag => [40, knot]),
+			...knots.map((knot): Tag => [40, formatKnot(knot)]),
 			...controlPoints.flatMap(p => point(p)),
 		]);
 	};
@@ -216,9 +222,9 @@ export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOpti
 		if (!layer || !curve) continue;
 		const { points } = curve;
 		if (spline.splineType === 'control' && points.length >= 4) {
-			addSpline(points, controlSplineKnots(points.length, spline.knots), false, layer);
+			addSpline(points, controlSplineKnots(points.length, spline.knots), !!spline.isClosed, layer);
 		} else {
-			addBezierChain(curve.bezierSegments as BezierSegment[], !!curve.isClosed, layer);
+			addBezierChain(curve.bezierSegments as BezierSegment[], !!spline.isClosed, layer);
 		}
 	}
 	for (const text of sketch.texts.values()) {
@@ -276,7 +282,7 @@ const toXY = ([x, y]: [x: number, y: number]): XY => ({ x, y });
 
 /** The knots the geometry kernel uses for a control spline: the stored ones, or uniform if there are none. */
 function controlSplineKnots(pointCount: number, stored?: readonly number[]): readonly number[] {
-	if (stored?.length === pointCount + 4 && pointCount > 4) return stored;
+	if (stored?.length === pointCount + 4) return stored;
 	const spans = pointCount - 3;
 	return Array.from({ length: pointCount + 4 }, (_, i) => Math.min(Math.max(i - 3, 0), spans));
 }
