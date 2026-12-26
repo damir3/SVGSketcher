@@ -26,9 +26,13 @@ First time setting up the project? See [Prerequisites](#prerequisites).
 - **Dimensions and parameters.** Set distances, angles, radii, and diameters. Define a parameter such as `width` under **Edit → Parameters…**, then use `width / 2` in a dimension. Changing `width` updates every dimension that depends on it.
 - **Workspace.** Select by dragging a box, snap to geometry, and switch between solid and engineering lines. The **View** menu controls the grid, closed-region fills, constraint badges, dimension labels, and light or dark theme.
 
-### SVG files and image tracing
+### SVG, DXF, and image tracing
 
 Open an SVG to turn supported shapes and paths into sketch geometry. When saving, choose the units, line width, and which layers appear in the artwork. For example, you can hide dimensions in the exported drawing and still edit them when you reopen the file in SVG Sketcher. The SVG metadata also stores the viewport.
+
+Choose **File → Export DXF…** to pass a drawing to CAD, laser cutting, or CNC software. Lines, arcs, ellipses, and splines stay true curves, and text becomes outlines on its own layer. Engineering lines go to separate layers. DXF has no place for constraints, dimensions, and parameters, so keep the SVG as your working file.
+
+Open a DXF the same way as an SVG. The import reads lines, circles, arcs, ellipses, polylines, splines, points, and blocks, and converts the units of the file to millimeters. Hatches, text, and dimensions are left out, and a message lists what was skipped. Binary DXF is not supported.
 
 Choose **File → Add Image…** to place a reference image. Adjust its size and opacity, then choose **Convert to Primitives** to preview the trace. Use **Outline** for the boundaries of filled shapes or **Centerline** for the middle of each stroke.
 

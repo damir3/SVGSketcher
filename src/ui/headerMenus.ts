@@ -30,7 +30,10 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export'): strin
 	return [
 		menu('File', [
 			[item('new', 'New', newDocument, 'N'), item('import', 'Open…', ICONS.open, 'O')],
-			[svgAction === 'save' ? item('save', 'Save…', save, 'S') : item('export', 'Export SVG…', ICONS.export, 'E')],
+			[
+				svgAction === 'save' ? item('save', 'Save…', save, 'S') : item('export', 'Export SVG…', ICONS.export, 'E'),
+				item('export-dxf', 'Export DXF…', ICONS.export),
+			],
 			[item('add-image', 'Add Image…', ICONS.image)],
 			[item('settings', 'Settings…', ICONS.settings)],
 		]),

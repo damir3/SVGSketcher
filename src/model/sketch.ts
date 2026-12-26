@@ -192,6 +192,8 @@ import {
 	deleteSplineWithHandles,
 	removePointFromSplines,
 } from './splineOperations';
+import { exportSketchToDXF, type DxfExportOptions, type DxfExportResult } from './io/dxfExport';
+import { importSketchFromDXF, type DxfImportResult } from './io/dxfImport';
 import {
 	exportSketchToSVG,
 	importSketchFromSVG,
@@ -1895,6 +1897,14 @@ export class SketchDocument {
 		error?: string;
 	} {
 		return importSketchFromSVG(this, svgString);
+	}
+
+	exportDXF(options?: DxfExportOptions): DxfExportResult {
+		return exportSketchToDXF(this, options);
+	}
+
+	importDXF(content: string): DxfImportResult {
+		return importSketchFromDXF(this, content);
 	}
 
 	getBoundingBox(): AABB | null {

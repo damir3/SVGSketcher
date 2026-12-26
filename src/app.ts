@@ -17,7 +17,9 @@ import { DeleteConstraintDialog, type ConfirmConstraintDelete } from './ui/delet
 import { ParametersPopup } from './ui/parameters-popup';
 import { SettingsDialog } from './ui/settings-dialog';
 import { bindHeaderMenus, headerMenus } from './ui/headerMenus';
-import { downloadSvg } from './ui/svgSave';
+import { DxfExportDialog } from './ui/dxf-export-dialog';
+import { describeDxfImport } from './ui/dxfImportNotes';
+import { downloadFile } from './ui/fileDownload';
 import { ICONS } from './ui/icons';
 import { setupGridToggle } from './ui/gridToggle';
 import { setToolIconProvider } from './ui/panels/tools/iconProvider';
@@ -98,7 +100,7 @@ function initApp(options: SketcherOptions): void {
 				<div class="header-divider"></div>
 				${headerMenus(isMac, svgAction)}
 				<input type="file" id="file-input-image" accept="image/*" hidden />
-				<input type="file" id="file-input-svg" accept=".svg,image/svg+xml" hidden />
+				<input type="file" id="file-input-sketch" accept=".svg,image/svg+xml,.dxf" hidden />
 			</div>
 
 			<div class="sketch-name" id="sketch-name">Untitled Sketch</div>
@@ -227,7 +229,7 @@ function initApp(options: SketcherOptions): void {
 	}));
 	const btnFitView = document.getElementById('btn-fit-view') as HTMLButtonElement;
 	const btnImport = document.getElementById('btn-import') as HTMLButtonElement;
-	const fileInputSvg = document.getElementById('file-input-svg') as HTMLInputElement;
+	const fileInputSketch = document.getElementById('file-input-sketch') as HTMLInputElement;
 	const fileInputImage = document.getElementById('file-input-image') as HTMLInputElement;
 	const btnSvg = document.getElementById(`btn-${svgAction}`) as HTMLButtonElement;
 	const btnTheme = document.getElementById('btn-theme') as HTMLButtonElement;
@@ -683,15 +685,46 @@ function initApp(options: SketcherOptions): void {
 			},
 			layers.includes('dimensions') ? renderer.exportDimensions(sketch, viewport, strokeWidth) : undefined
 		);
-		downloadSvg(svgData, downloadName);
+		downloadFile(svgData, downloadName, 'image/svg+xml;charset=utf-8');
 		setFile(downloadName);
 		exportDialog.close();
 		showToast(svgAction === 'save' ? 'SVG download started' : 'SVG exported successfully');
 	});
 
-	function loadSvgFile(file: File): void {
-		if (!file.name.toLowerCase().endsWith('.svg') && file.type !== 'image/svg+xml') {
-			showToast('Please select a valid .svg file');
+	const dxfExportDialog = new DxfExportDialog();
+	document.getElementById('btn-export-dxf')!.addEventListener('click', () => {
+		dxfExportDialog.open(`${sceneFileName?.replace(/\.svg$/i, '') ?? `sketch_${Date.now()}`}.dxf`);
+	});
+	dxfExportDialog.onExport = (fileName, exportOptions) => {
+		const { content, skippedTexts } = sketch.exportDXF(exportOptions);
+		downloadFile(content, fileName, 'application/dxf');
+		if (skippedTexts) {
+			showToast(`DXF exported without ${skippedTexts} text(s): the font is not loaded.`, REFUSAL_TOAST_MS);
+		} else {
+			showToast('DXF exported successfully');
+		}
+	};
+
+	function loadDxf(fileName: string, content: string): void {
+		const result = sketch.importDXF(content);
+		if (!result.success) {
+			alert(`Failed to load DXF: ${result.error || 'Unknown error'}`);
+			return;
+		}
+		// The sketch is saved as SVG from here on.
+		setFile(fileName.replace(/\.dxf$/i, '.svg'));
+		updateUndoRedoButtons();
+		imageRequest++;
+		if (interaction.activeTool === 'image') interaction.setTool('select');
+		fitToView(false);
+		const notes = describeDxfImport(result);
+		showToast([`Opened: ${fileName}.`, ...notes].join(' '), notes.length ? REFUSAL_TOAST_MS : undefined);
+	}
+
+	function loadSketchFile(file: File): void {
+		const isDxf = /\.dxf$/i.test(file.name);
+		if (!isDxf && !file.name.toLowerCase().endsWith('.svg') && file.type !== 'image/svg+xml') {
+			showToast('Please select a valid .svg or .dxf file');
 			return;
 		}
 
@@ -701,6 +734,10 @@ function initApp(options: SketcherOptions): void {
 			if (request !== loadRequest) return;
 			const content = e.target?.result;
 			if (typeof content !== 'string') return;
+			if (isDxf) {
+				loadDxf(file.name, content);
+				return;
+			}
 
 			const result = sketch.importSVG(content);
 			if (result.success) {
@@ -737,14 +774,14 @@ function initApp(options: SketcherOptions): void {
 	}
 
 	btnImport.addEventListener('click', () => {
-		fileInputSvg.value = '';
-		fileInputSvg.click();
+		fileInputSketch.value = '';
+		fileInputSketch.click();
 	});
 
-	fileInputSvg.addEventListener('change', () => {
-		const file = fileInputSvg.files?.[0];
+	fileInputSketch.addEventListener('change', () => {
+		const file = fileInputSketch.files?.[0];
 		if (file) {
-			loadSvgFile(file);
+			loadSketchFile(file);
 		}
 	});
 
@@ -767,7 +804,7 @@ function initApp(options: SketcherOptions): void {
 			canvasContainer.classList.remove('drag-over');
 			const file = e.dataTransfer?.files?.[0];
 			if (file) {
-				loadSvgFile(file);
+				loadSketchFile(file);
 			}
 		});
 	}
