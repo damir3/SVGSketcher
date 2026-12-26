@@ -12,7 +12,7 @@ function setup(options: { busy?: () => string | undefined; agree?: boolean; alon
 	const revision = new SketchRevision(sketch);
 	const questions: string[] = [];
 	const pictures: { asked: ScreenshotOptions; draft?: Draft }[] = [];
-	let name = 'Untitled Sketch';
+	let name = 'Untitled';
 	const host: AutomationHost = {
 		sketch,
 		revision,
@@ -24,7 +24,7 @@ function setup(options: { busy?: () => string | undefined; agree?: boolean; alon
 			sketch.clear();
 			sketch.clearHistory();
 			revision.markSaved();
-			name = 'Untitled Sketch';
+			name = 'Untitled';
 		},
 		openFile: (file, content) => {
 			const { success, error } = /\.dxf$/i.test(file) ? sketch.importDXF(content) : sketch.importSVG(content);

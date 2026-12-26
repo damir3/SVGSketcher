@@ -1,5 +1,6 @@
 import newDocument from '../assets/icons/new-document.svg?raw';
 import save from '../assets/icons/save.svg?raw';
+import { canAskWhereToSave } from './fileSave';
 import { ICONS } from './icons';
 
 export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent = false): string {
@@ -27,6 +28,10 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent 
 			<button class="btn-header" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="${name}-menu">${name}</button>
 			<div role="menu" id="${name}-menu" aria-label="${name}" hidden>${groups.map(group => group.join('')).join('<hr>')}</div>
 		</div>`;
+	// Without a file to write to again, every save is a new download, and Save As would be the same command.
+	const saveItems = canAskWhereToSave()
+		? [item('save', 'Save', save, 'S'), item('save-as', 'Save As…', save, 'S', 'shift')]
+		: [item('save', 'Save…', save, 'S')];
 	return [
 		menu('File', [
 			[
@@ -35,8 +40,8 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent 
 				item('import-link', 'Open from Link…', ICONS.link),
 			],
 			[
-				svgAction === 'save' ? item('save', 'Save…', save, 'S') : item('export', 'Export SVG…', ICONS.export, 'E'),
-				item('export-dxf', 'Export DXF…', ICONS.export),
+				...(svgAction === 'save' ? saveItems : [item('export', 'Export SVG…', ICONS.export, 'E')]),
+				item('export-dxf', 'Export DXF…', ICONS.export, 'E', svgAction === 'save' ? 'primary' : 'shift'),
 			],
 			[item('add-image', 'Add Image…', ICONS.image), item('add-image-link', 'Add Image from Link…', ICONS.link)],
 			...(agent ? [[item('agent', 'Connect Agent…', ICONS.agent)]] : []),

@@ -1,5 +1,6 @@
 import type { DxfExportOptions } from '../model/io/dxfExport';
 import { DXF_UNITS, type DxfUnit } from '../model/io/dxfFormat';
+import { fileNameField } from './fileSave';
 
 const SETTINGS_KEY = 'sketcher.dxfExportSettings';
 const UNIT_LABELS: Record<DxfUnit, string> = {
@@ -10,11 +11,12 @@ const UNIT_LABELS: Record<DxfUnit, string> = {
 	ft: 'Feet (ft)',
 };
 
-/** Asks for the name and contents of a DXF. The browser remembers everything but the name. */
+/** Asks for the units and contents of a DXF. The browser remembers them. */
 export class DxfExportDialog {
-	onExport: ((fileName: string, options: DxfExportOptions) => void) | null = null;
+	/** Gets a file name only where the dialog has a field for it. Closes the dialog once the file is saved. */
+	onExport: ((options: DxfExportOptions, fileName?: string) => void) | null = null;
 	private dialog: HTMLDialogElement;
-	private fileName: HTMLInputElement;
+	private fileName: HTMLInputElement | null;
 	private units: HTMLSelectElement;
 	private layers: HTMLInputElement[];
 
@@ -24,11 +26,8 @@ export class DxfExportDialog {
 		this.dialog.setAttribute('aria-labelledby', 'dxf-export-title');
 		this.dialog.innerHTML = `
 			<form method="dialog">
-				<h2 id="dxf-export-title">Export DXF</h2>
-				<label class="svg-export-row">
-					File name
-					<input type="text" name="fileName" autocomplete="off" spellcheck="false" pattern=".*\\S.*" required />
-				</label>
+				<h2 id="dxf-export-title">DXF Options</h2>
+				${fileNameField()}
 				<label class="svg-export-row">
 					Units
 					<select name="units" autofocus>
@@ -45,23 +44,21 @@ export class DxfExportDialog {
 				<p>Constraints, dimensions and parameters are not stored in DXF. Keep an SVG to edit the sketch later.</p>
 				<div class="svg-export-actions">
 					<button type="button" class="btn-header" data-action="cancel">Cancel</button>
-					<button type="submit" class="btn-header primary">Export DXF</button>
+					<button type="submit" class="btn-header primary">Export…</button>
 				</div>
 			</form>
 		`;
 		document.body.appendChild(this.dialog);
 
 		const form = this.dialog.querySelector('form')!;
-		this.fileName = form.querySelector('input[name="fileName"]')!;
+		this.fileName = form.querySelector('input[name="fileName"]');
 		this.units = form.querySelector('select')!;
 		this.layers = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
 		this.restoreSettings();
 		form.addEventListener('change', () => this.saveSettings());
 		form.addEventListener('submit', e => {
 			e.preventDefault();
-			const name = this.fileName.value.trim();
-			this.dialog.close();
-			this.onExport?.(/\.dxf$/i.test(name) ? name : `${name}.dxf`, this.getOptions());
+			this.onExport?.(this.getOptions(), this.fileName?.value);
 		});
 		form.querySelector('[data-action="cancel"]')!.addEventListener('click', () => this.dialog.close());
 		// Canvas shortcuts must not react to keys pressed in the dialog.
@@ -70,8 +67,12 @@ export class DxfExportDialog {
 
 	open(fileName: string): void {
 		if (this.dialog.open) return;
-		this.fileName.value = fileName;
+		if (this.fileName) this.fileName.value = fileName;
 		this.dialog.showModal();
+	}
+
+	close(): void {
+		this.dialog.close();
 	}
 
 	private getOptions(): DxfExportOptions {

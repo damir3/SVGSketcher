@@ -55,7 +55,7 @@ The SVG links to reference images by filename. Keep them next to the SVG for vie
 | Pan, zoom, fit sketch or selection | Right-drag, scroll, `Z` |
 | Show or hide constraints, dimensions, grid | `Shift+C`, `Shift+D`, `Shift+G` |
 | Temporarily bypass snapping | Hold `Ctrl` |
-| Open, save, edit parameters | `Ctrl+O`, `Ctrl+S`, `Ctrl+P` |
+| Open, save, save as, export DXF, edit parameters | `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+E`, `Ctrl+P` |
 | Rename the selected curve, point, or text | `F2` |
 | Undo, redo | `Ctrl+Z`, `Ctrl+Shift+Z` |
 

@@ -22,7 +22,7 @@ import { bindHeaderMenus, headerMenus } from './ui/headerMenus';
 import { LinkDialog } from './ui/link-dialog';
 import { DxfExportDialog } from './ui/dxf-export-dialog';
 import { describeDxfImport } from './ui/dxfImportNotes';
-import { downloadFile } from './ui/fileDownload';
+import { fileNameField, type SavedFile, saveFile, toFileName, writeFile } from './ui/fileSave';
 import { ICONS } from './ui/icons';
 import { setupGridToggle } from './ui/gridToggle';
 import { setToolIconProvider } from './ui/panels/tools/iconProvider';
@@ -80,12 +80,13 @@ export interface SketcherOptions {
 	agent?: (target: AgentTarget) => void;
 }
 
+const DEFAULT_SKETCH_NAME = 'Untitled';
+
 function initApp(options: SketcherOptions): void {
 	const app = document.getElementById('app');
 	if (!app) return;
 
 	const svgAction = options.svgAction ?? 'export';
-	const svgLabel = svgAction === 'save' ? 'Save SVG' : 'Export SVG';
 	const isMac =
 		typeof navigator !== 'undefined' &&
 		(/Mac|iPhone|iPod|iPad/.test(navigator.platform) || /Macintosh|Mac OS X/.test(navigator.userAgent));
@@ -108,7 +109,7 @@ function initApp(options: SketcherOptions): void {
 				<input type="file" id="file-input-sketch" accept=".svg,image/svg+xml,.dxf" hidden />
 			</div>
 
-			<div class="sketch-name" id="sketch-name">Untitled Sketch</div>
+			<div class="sketch-name" id="sketch-name">${DEFAULT_SKETCH_NAME}</div>
 
 			<div class="header-actions">
 				${
@@ -184,11 +185,8 @@ function initApp(options: SketcherOptions): void {
 
 		<dialog class="svg-export-dialog" id="svg-export-dialog" aria-labelledby="svg-export-title">
 			<form method="dialog">
-				<h2 id="svg-export-title">${svgLabel}</h2>
-				<label class="svg-export-row">
-					File name
-					<input type="text" name="fileName" autocomplete="off" spellcheck="false" pattern=".*\\S.*" required />
-				</label>
+				<h2 id="svg-export-title">SVG Options</h2>
+				${fileNameField()}
 				<label class="svg-export-row">
 					Units
 					<select name="units" autofocus>
@@ -212,7 +210,7 @@ function initApp(options: SketcherOptions): void {
 				<p>The editable Sketcher data is saved with the SVG.</p>
 				<div class="svg-export-actions">
 					<button type="button" class="btn-header" id="btn-cancel-svg-export">Cancel</button>
-					<button type="submit" class="btn-header primary">${svgLabel}</button>
+					<button type="submit" class="btn-header primary">${svgAction === 'save' ? 'Save…' : 'Export…'}</button>
 				</div>
 			</form>
 		</dialog>
@@ -242,6 +240,7 @@ function initApp(options: SketcherOptions): void {
 	const fileInputSketch = document.getElementById('file-input-sketch') as HTMLInputElement;
 	const fileInputImage = document.getElementById('file-input-image') as HTMLInputElement;
 	const btnSvg = document.getElementById(`btn-${svgAction}`) as HTMLButtonElement;
+	const btnSaveAs = document.getElementById('btn-save-as') as HTMLButtonElement | null;
 	const btnTheme = document.getElementById('btn-theme') as HTMLButtonElement;
 	const canvasContainer = document.querySelector('.cad-canvas-container') as HTMLElement;
 
@@ -614,18 +613,19 @@ function initApp(options: SketcherOptions): void {
 	const exportDialog = document.getElementById('svg-export-dialog') as HTMLDialogElement;
 	const exportForm = exportDialog.querySelector('form')!;
 	const exportSettingsKey = 'sketcher.svgExportSettings';
-	const exportFileName = exportForm.querySelector<HTMLInputElement>('[name="fileName"]')!;
+	const exportFileName = exportForm.querySelector<HTMLInputElement>('[name="fileName"]');
 	const exportUnits = exportForm.querySelector<HTMLSelectElement>('[name="units"]')!;
 	const exportStrokeWidth = exportForm.querySelector<HTMLInputElement>('[name="strokeWidth"]')!;
 	const exportLayers = exportForm.querySelectorAll<HTMLInputElement>('[name="layers"]');
-	let sceneFileName: string | undefined;
 	let loadRequest = 0;
 	const revision = new SketchRevision(sketch);
+	/** The file that Save writes to. An opened file is not one: it may hold what the sketch does not. */
+	let savedFile: FileSystemFileHandle | undefined;
 	/** The sketch is that of a file now, or a new one. */
-	function setFile(name?: string): void {
-		sceneFileName = name;
+	function setFile(name?: string, handle?: FileSystemFileHandle): void {
+		savedFile = handle;
 		revision.markSaved();
-		if (options.useFileNameAsSketchName !== false) setSketchName(name?.replace(/\.svg$/i, '') ?? 'Untitled Sketch');
+		if (options.useFileNameAsSketchName !== false) setSketchName(name?.replace(/\.svg$/i, '') ?? DEFAULT_SKETCH_NAME);
 	}
 
 	function newSketch(): void {
@@ -690,24 +690,69 @@ function initApp(options: SketcherOptions): void {
 			// Export remains available when browser storage is unavailable.
 		}
 	}
+	function showSaveError(error: unknown): void {
+		showToast(`Failed to save the file: ${error instanceof Error ? error.message : error}`, REFUSAL_TOAST_MS);
+	}
+
+	/** Takes the name of the sketch unless another was typed. Returns nothing if the file was not saved. */
+	async function askAndSave(
+		content: string,
+		extension: string,
+		type: string,
+		typedName?: string
+	): Promise<SavedFile | undefined> {
+		try {
+			return await saveFile(content, toFileName(typedName ?? sketchName.textContent ?? '', extension), type);
+		} catch (error) {
+			showSaveError(error);
+			return undefined;
+		}
+	}
 	exportForm.addEventListener('change', saveExportSettings);
-	btnSvg.addEventListener('click', () => {
-		exportFileName.value = sceneFileName ?? `sketch_${Date.now()}.svg`;
+	function openExportDialog(): void {
+		if (exportDialog.open) return;
+		if (exportFileName) exportFileName.value = toFileName(sketchName.textContent ?? '', 'svg');
 		exportDialog.showModal();
+	}
+
+	let writing = false;
+	/** Writes to the file chosen before, with the same options. */
+	async function saveAgain(handle: FileSystemFileHandle): Promise<void> {
+		if (writing) return;
+		// Finish typing a value, as opening the dialog does.
+		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+		writing = true;
+		const { version } = revision;
+		try {
+			await writeFile(handle, exportSVG());
+			// The browser may have asked for permission, and an agent may have worked meanwhile.
+			if (revision.version === version) revision.markSaved();
+			showToast(`Saved: ${handle.name}`);
+		} catch (error) {
+			showSaveError(error);
+			// The file may be gone or read-only. Offer another place, unless the sketch is a different one now.
+			if (savedFile === handle && !document.querySelector('dialog[open]')) openExportDialog();
+		} finally {
+			writing = false;
+		}
+	}
+
+	btnSvg.addEventListener('click', () => {
+		// The dialog shows what is wrong with its values.
+		if (savedFile && svgAction === 'save' && exportForm.checkValidity()) void saveAgain(savedFile);
+		else openExportDialog();
 	});
+	btnSaveAs?.addEventListener('click', openExportDialog);
 	exportDialog.querySelector('#btn-cancel-svg-export')?.addEventListener('click', () => exportDialog.close());
 	exportDialog.addEventListener('keydown', e => e.stopPropagation());
 
-	exportForm.addEventListener('submit', e => {
-		e.preventDefault();
-		const fileName = exportFileName.value.trim();
-		const downloadName = /\.svg$/i.test(fileName) ? fileName : `${fileName}.svg`;
+	function exportSVG(): string {
 		const settings = new FormData(exportForm);
 		const unit = settings.get('units');
 		const scale = SVG_EXPORT_UNITS.find(({ id }) => id === unit)?.scale ?? PIXELS_PER_MILLIMETER;
 		const layers = settings.getAll('layers');
 		const strokeWidth = exportStrokeWidth.valueAsNumber;
-		const svgData = sketch.exportSVG(
+		return sketch.exportSVG(
 			viewport.getState(),
 			scale,
 			{
@@ -720,19 +765,28 @@ function initApp(options: SketcherOptions): void {
 			},
 			layers.includes('dimensions') ? renderer.exportDimensions(sketch, viewport, strokeWidth) : undefined
 		);
-		downloadFile(svgData, downloadName, 'image/svg+xml;charset=utf-8');
-		setFile(downloadName);
+	}
+
+	exportForm.addEventListener('submit', async e => {
+		e.preventDefault();
+		// The dialog stays open until the file is saved: Cancel leads back to it, and agents wait.
+		const saved = await askAndSave(exportSVG(), 'svg', 'image/svg+xml', exportFileName?.value);
+		if (!saved) return;
+		setFile(saved.name, saved.handle);
 		exportDialog.close();
-		showToast(svgAction === 'save' ? 'SVG download started' : 'SVG exported successfully');
+		if (svgAction === 'export') showToast('SVG exported successfully');
+		else showToast(saved.handle ? `Saved: ${saved.name}` : 'SVG download started');
 	});
 
+	const btnDxf = document.getElementById('btn-export-dxf') as HTMLButtonElement;
 	const dxfExportDialog = new DxfExportDialog();
-	document.getElementById('btn-export-dxf')!.addEventListener('click', () => {
-		dxfExportDialog.open(`${sceneFileName?.replace(/\.svg$/i, '') ?? `sketch_${Date.now()}`}.dxf`);
+	btnDxf.addEventListener('click', () => {
+		dxfExportDialog.open(toFileName(sketchName.textContent ?? '', 'dxf'));
 	});
-	dxfExportDialog.onExport = (fileName, exportOptions) => {
+	dxfExportDialog.onExport = async (exportOptions, typedName) => {
 		const { content, skippedTexts } = sketch.exportDXF(exportOptions);
-		downloadFile(content, fileName, 'application/dxf');
+		if (!(await askAndSave(content, 'dxf', 'application/dxf', typedName))) return;
+		dxfExportDialog.close();
 		if (skippedTexts) {
 			showToast(`DXF exported without ${skippedTexts} text(s): the font is not loaded.`, REFUSAL_TOAST_MS);
 		} else {
@@ -848,10 +902,12 @@ function initApp(options: SketcherOptions): void {
 		});
 	}
 
-	const fileCommands = new Map([
+	const fileCommands = new Map<string, HTMLButtonElement | null>([
 		['KeyN', btnNew],
 		['KeyO', btnImport],
 		[svgAction === 'save' ? 'KeyS' : 'KeyE', btnSvg],
+		['Shift+KeyS', btnSaveAs],
+		[svgAction === 'save' ? 'KeyE' : 'Shift+KeyE', btnDxf],
 	]);
 	// Capture file commands before the canvas handles single-letter tool shortcuts.
 	window.addEventListener(
@@ -865,8 +921,7 @@ function initApp(options: SketcherOptions): void {
 				document.querySelector('dialog[open]')
 			)
 				return;
-			if (e.shiftKey) return;
-			const command = fileCommands.get(e.code);
+			const command = fileCommands.get(e.shiftKey ? `Shift+${e.code}` : e.code);
 			if (!command) return;
 			e.preventDefault();
 			e.stopPropagation();
