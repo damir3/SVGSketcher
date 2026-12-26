@@ -165,6 +165,7 @@ import {
 	type ISketchPrimitive,
 	type PrimitiveType,
 	type SelectionState,
+	type ViewportState,
 } from './types';
 import type { GeoCurve } from '../math/intersection';
 import type { Vec2, XY } from '../math/vector';
@@ -1882,7 +1883,7 @@ export class SketchDocument {
 	}
 
 	exportSVG(
-		viewportState?: { panX: number; panY: number; zoom: number },
+		viewportState?: ViewportState,
 		scale = 1,
 		layers?: SvgExportOptions,
 		dimensions?: SvgExportDimensions
@@ -1892,7 +1893,7 @@ export class SketchDocument {
 
 	importSVG(svgString: string): {
 		success: boolean;
-		viewport?: { panX: number; panY: number; zoom: number };
+		viewport?: ViewportState;
 		exportSettings?: SvgExportSettings;
 		error?: string;
 	} {

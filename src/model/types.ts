@@ -34,3 +34,13 @@ export interface SelectionState {
 	textIds: Set<string>;
 	constraintIds: Set<string>;
 }
+
+/** Camera saved with a sketch. The pan is in pixels of a canvas of the given size. */
+export interface ViewportState {
+	panX: number;
+	panY: number;
+	zoom: number;
+	/** Missing in files saved by older versions. */
+	width?: number;
+	height?: number;
+}

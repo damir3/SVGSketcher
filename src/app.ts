@@ -673,7 +673,7 @@ function initApp(options: SketcherOptions): void {
 		const layers = settings.getAll('layers');
 		const strokeWidth = exportStrokeWidth.valueAsNumber;
 		const svgData = sketch.exportSVG(
-			{ panX: viewport.panX, panY: viewport.panY, zoom: viewport.zoom },
+			viewport.getState(),
 			scale,
 			{
 				strokeWidth,
@@ -749,10 +749,7 @@ function initApp(options: SketcherOptions): void {
 				}
 				imageRequest++;
 				if (interaction.activeTool === 'image') interaction.setTool('select');
-				if (result.viewport) {
-					viewport.panX = result.viewport.panX;
-					viewport.panY = result.viewport.panY;
-					viewport.zoom = result.viewport.zoom;
+				if (result.viewport && viewport.restoreState(result.viewport)) {
 					renderer.render(sketch, viewport);
 					zoomLevel.textContent = `${Math.round(viewport.zoom * 100)}%`;
 				} else {

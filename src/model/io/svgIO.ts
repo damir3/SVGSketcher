@@ -4,7 +4,7 @@ import { getImageBounds, isValidImage } from '../image';
 import { ellipseAxes, ellipseParameterAtPoint } from '../../math/ellipse';
 import type { SketchDocument } from '../sketch';
 import type { SketchSnapshot } from '../history';
-import type { ArcSnapshot, CircleSnapshot, LineSnapshot, SketchPoint } from '../types';
+import type { ArcSnapshot, CircleSnapshot, LineSnapshot, SketchPoint, ViewportState } from '../types';
 import { bsplineToBezier, fitPointsToBezier, getSplineSvgPath, type BezierSegment } from '../../math/spline';
 import { findSketchRegions } from '../../math/regions';
 import { DIMENSION_FONT_SIZE, DIMENSION_TEXT_ATTRS, DRAWING_LINE_STYLES, SVG_EXPORT_STYLE } from '../../canvas/styles';
@@ -27,11 +27,7 @@ export interface SketchFileMetadata {
 	generator?: string;
 	createdAt?: string;
 	exportSettings?: SvgExportSettings;
-	viewport?: {
-		panX: number;
-		panY: number;
-		zoom: number;
-	};
+	viewport?: ViewportState;
 	snapshot: SketchSnapshot;
 }
 
@@ -749,7 +745,7 @@ export interface SvgExportDimensions {
 
 export function exportSketchToSVG(
 	sketch: SketchDocument,
-	viewportState?: { panX: number; panY: number; zoom: number },
+	viewportState?: ViewportState,
 	scale = 1,
 	layers: SvgExportOptions = {},
 	dimensions?: SvgExportDimensions
@@ -1096,7 +1092,7 @@ export function importSketchFromSVG(
 	svgString: string
 ): {
 	success: boolean;
-	viewport?: { panX: number; panY: number; zoom: number };
+	viewport?: ViewportState;
 	exportSettings?: SvgExportSettings;
 	error?: string;
 } {

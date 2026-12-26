@@ -2,6 +2,7 @@ import { DEFAULT_ZOOM } from '../constants';
 import { Vec2, type XY } from '../math/vector';
 import { getGridStep } from './gridSpacing';
 import type { AABB } from '../math/aabb';
+import type { ViewportState } from '../model/types';
 
 export class Viewport {
 	// Screen offsets from the last badge layout, including collision adjustments.
@@ -102,6 +103,28 @@ export class Viewport {
 		frame.panX = this.panX;
 		frame.panY = this.panY;
 		frame.zoom = this.zoom;
+		return true;
+	}
+
+	getState(): ViewportState {
+		const { panX, panY, zoom, width, height } = this;
+		return { panX, panY, zoom, width, height };
+	}
+
+	/**
+	 * Shows the saved world area in the current canvas, whatever its size.
+	 * Returns false when the state does not tell which area was visible.
+	 */
+	restoreState(state: ViewportState): boolean {
+		const { panX, panY, zoom, width = 0, height = 0 } = state;
+		if (![panX, panY, zoom, width, height].every(Number.isFinite)) return false;
+		if (zoom <= 0 || width <= 0 || height <= 0) return false;
+
+		this.cancelAnimation();
+		const current = { width: this.width, height: this.height };
+		Object.assign(this, { panX, panY, zoom, width, height });
+		this.resizeFrame = undefined;
+		this.resize(current.width, current.height);
 		return true;
 	}
 
