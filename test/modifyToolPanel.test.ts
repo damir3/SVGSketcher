@@ -86,4 +86,23 @@ describe('ModifyToolPanel Integration', () => {
 		assert.equal(handledEsc, true);
 		assert.equal(cancelled, true);
 	});
+
+	it('tells on the disabled Apply button what is missing', () => {
+		let ready = false;
+		const panel = new ModifyToolPanel({
+			iconName: 'mirror',
+			title: 'Mirror',
+			description: '',
+			steps: [],
+			canApply: () => ready,
+			applyLabel: 'Apply',
+			onApply: () => {},
+			onCancel: () => {},
+			getHint: () => 'Pick a "mirror" line.',
+			bindStateChange: () => {},
+		});
+		assert.match(panel.render(), /btn-modify-ok" disabled title="Pick a &quot;mirror&quot; line\."/);
+		ready = true;
+		assert.match(panel.render(), /btn-modify-ok"  title="Apply \(Enter\)"/);
+	});
 });

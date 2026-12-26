@@ -193,6 +193,9 @@ export class RectangularPatternTool extends BaseTool {
 			const dist2 = state?.distance2 ?? 0;
 			if (objCount === 0) return 'Select geometry in canvas to pattern.';
 			if (Math.abs(dist1) < 1e-6 && Math.abs(dist2) < 1e-6) return 'Set distance or drag the in-canvas gizmo arrow.';
+			const counts = this.getCopyCounts();
+			if (!counts?.total) return 'Set a quantity of 2 or more.';
+			if (!counts.active) return 'Turn on at least one copy.';
 			return 'Ready to apply! Press Enter or click Apply Pattern.';
 		},
 		bindStateChange: cb => {

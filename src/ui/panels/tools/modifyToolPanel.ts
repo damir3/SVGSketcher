@@ -1,5 +1,6 @@
 import type { IToolPanel } from './types';
 import { getToolIcon } from './iconProvider';
+import { escapeHtml } from '../inspector/inlineValueControl';
 
 export interface ModifyStep {
 	id: string;
@@ -74,6 +75,10 @@ export class ModifyToolPanel implements IToolPanel {
 
 	render(): string {
 		const canApply = this.options.canApply();
+		// A disabled button tells what is missing.
+		const applyTitle = canApply
+			? `${this.options.applyLabel}${this.options.applyOnEnter === false ? '' : ' (Enter)'}`
+			: this.options.getHint();
 		const iconHtml =
 			getToolIcon(this.options.iconName) ||
 			getToolIcon(this.options.iconName.replace(/_([a-z])/g, (_, g) => g.toUpperCase()));
@@ -186,7 +191,7 @@ export class ModifyToolPanel implements IToolPanel {
 				${paramsHtml}
 
 				<div class="mirror-actions">
-					<button class="btn-mirror-ok btn-modify-ok" ${canApply ? '' : 'disabled'} title="${this.options.applyLabel}${this.options.applyOnEnter === false ? '' : ' (Enter)'}">
+					<button class="btn-mirror-ok btn-modify-ok" ${canApply ? '' : 'disabled'} title="${escapeHtml(applyTitle)}">
 						${this.options.applyLabel}
 					</button>
 					<button class="btn-mirror-cancel btn-modify-cancel" title="Cancel (Esc)">

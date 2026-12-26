@@ -168,14 +168,7 @@ export class CircularPatternTool extends BaseTool {
 			const state = this.state;
 			if (!state) return false;
 			const objCount = state.selectedObjectIds.size;
-			const totalCopies = Math.max(1, state.quantity - 1);
-			const activeCopies = totalCopies - state.suppressedIndices.size;
-			return (
-				objCount > 0 &&
-				!!state.centerPointId &&
-				activeCopies > 0 &&
-				(state.distribution === 'full' || (!isNaN(state.angle) && Math.abs(state.angle) > 1e-3))
-			);
+			return objCount > 0 && !!state.centerPointId && this.getActiveCopies() > 0 && this.hasAngle();
 		},
 		applyLabel: 'Apply Pattern',
 		onApply: () => this.executeCircularPattern(),
@@ -189,6 +182,8 @@ export class CircularPatternTool extends BaseTool {
 			if (!centerPointId && objCount === 0) return 'Select objects first, then pick a center point.';
 			if (!centerPointId) return 'Click a point in the canvas to set the rotation center.';
 			if (objCount === 0) return 'Pick geometry in the canvas to pattern.';
+			if (this.getActiveCopies() <= 0) return 'Turn on at least one copy.';
+			if (!this.hasAngle()) return 'Set an angle other than zero.';
 			return 'Ready to apply! Press Enter or click Apply Pattern.';
 		},
 		bindStateChange: cb => {
@@ -203,6 +198,16 @@ export class CircularPatternTool extends BaseTool {
 		accumulatedDelta: number;
 		startAngle: number;
 	} | null = null;
+
+	private getActiveCopies(): number {
+		const state = this.state;
+		return state ? Math.max(1, state.quantity - 1) - state.suppressedIndices.size : 0;
+	}
+
+	private hasAngle(): boolean {
+		const state = this.state;
+		return state?.distribution === 'full' || Math.abs(state?.angle ?? 0) > 1e-3;
+	}
 
 	constructor() {
 		super();

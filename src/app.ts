@@ -363,6 +363,8 @@ function initApp(options: SketcherOptions): void {
 			btnUndo.disabled = !sketch.canUndo();
 			btnRedo.disabled = !sketch.canRedo();
 		}
+		btnUndo.title = btnUndo.disabled ? 'Nothing to undo.' : '';
+		btnRedo.title = btnRedo.disabled ? 'Nothing to redo.' : '';
 	}
 
 	function updateDofStatus(): void {

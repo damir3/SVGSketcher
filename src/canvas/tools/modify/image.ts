@@ -280,7 +280,7 @@ export class ImageTool extends BaseTool {
 				<div class="mirror-actions">
 					<button type="button" class="btn-mirror-cancel image-replace">Replace Image</button>
 					<button type="button" class="btn-mirror-cancel image-replace-link" title="Replace the image with one from the web">From Link…</button>
-					<button type="button" class="btn-mirror-cancel image-convert" ${image.objectUrl ? '' : 'disabled'}>Convert to Primitives</button>
+					<button type="button" class="btn-mirror-cancel image-convert" ${image.objectUrl ? '' : 'disabled title="Choose the image file or give its link first."'}>Convert to Primitives</button>
 				</div>
 				${image.objectUrl ? '' : '<div class="mirror-hint">Choose the image file or give its link to restore the reference.</div>'}
 			</div>

@@ -135,7 +135,7 @@ body {
 	flex-shrink: 0;
 }
 
-.btn-header:hover {
+.btn-header:hover:not(:disabled) {
 	background-color: var(--bg-surface-hover);
 	border-color: var(--border-strong);
 	color: var(--text-primary);
@@ -149,7 +149,7 @@ body {
 	border-color: transparent;
 	padding-inline: 9px;
 }
-.header-menu > .btn-header:hover,
+.header-menu > .btn-header:hover:not(:disabled),
 .header-menu > .btn-header[aria-expanded="true"] {
 	background: var(--bg-surface-hover);
 	border-color: var(--border-color);
@@ -256,20 +256,19 @@ body {
 	box-shadow: 0 0 0 1px var(--cad-blue);
 }
 
-.btn-header.active:hover {
+.btn-header.active:hover:not(:disabled) {
 	background-color: var(--cad-blue-soft-hover);
 	border-color: var(--cad-blue);
 	color: var(--cad-blue);
 }
 
-.btn-header.primary:hover {
+.btn-header.primary:hover:not(:disabled) {
 	box-shadow: 0 2px 8px color-mix(in srgb, var(--cad-blue) 35%, transparent);
 }
 
 .btn-header:disabled {
 	opacity: 0.35;
-	cursor: not-allowed;
-	pointer-events: none;
+	cursor: default;
 }
 
 .construction-control {
@@ -2046,7 +2045,7 @@ body {
 
 .btn-mirror-ok:disabled {
 	opacity: 0.5;
-	cursor: not-allowed;
+	cursor: default;
 }
 
 .btn-mirror-cancel {
@@ -2533,7 +2532,7 @@ textarea.pattern-num-input {
 	color: #ffffff;
 }
 
-.btn-header.danger:hover {
+.btn-header.danger:hover:not(:disabled) {
 	background-color: var(--cad-red-solid-hover);
 	border-color: var(--cad-red-solid-hover);
 }
@@ -2831,7 +2830,7 @@ textarea.pattern-num-input {
 	transition: all 0.15s ease;
 }
 
-.btn-param-action:hover {
+.btn-param-action:hover:not(:disabled) {
 	background-color: var(--bg-surface-hover);
 	border-color: var(--border-strong);
 }
@@ -2842,7 +2841,7 @@ textarea.pattern-num-input {
 	color: var(--text-on-accent);
 }
 
-.btn-param-action.primary:hover {
+.btn-param-action.primary:hover:not(:disabled) {
 	box-shadow: 0 2px 8px color-mix(in srgb, var(--cad-blue) 35%, transparent);
 	background: linear-gradient(135deg, var(--cad-blue-hover), var(--cad-blue));
 }
@@ -3076,7 +3075,7 @@ textarea.pattern-num-input {
 
 .btn-param-action.primary:disabled {
 	opacity: 0.5;
-	cursor: not-allowed;
+	cursor: default;
 	box-shadow: none;
 }
 

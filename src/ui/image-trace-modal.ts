@@ -617,11 +617,16 @@ export class ImageTraceModal {
 		const summaryEl = this.container.querySelector<HTMLElement>('#trace-stats-summary');
 		const warningEl = this.container.querySelector<HTMLElement>('#trace-warning-banner');
 		const applyBtn = this.container.querySelector<HTMLButtonElement>('#btn-trace-apply');
+		const blockApply = (reason: string | undefined) => {
+			if (!applyBtn) return;
+			applyBtn.disabled = reason !== undefined;
+			applyBtn.title = reason ?? '';
+		};
 
 		if (errorMsg) {
 			if (summaryEl) summaryEl.textContent = errorMsg;
 			warningEl?.classList.add('hidden');
-			if (applyBtn) applyBtn.disabled = true;
+			blockApply(errorMsg);
 			return;
 		}
 
@@ -629,7 +634,7 @@ export class ImageTraceModal {
 		if (!res) {
 			if (summaryEl) summaryEl.textContent = 'Tracing…';
 			warningEl?.classList.add('hidden');
-			if (applyBtn) applyBtn.disabled = true;
+			blockApply('Wait until the image is traced.');
 			return;
 		}
 
@@ -642,9 +647,13 @@ export class ImageTraceModal {
 		if (summaryEl) {
 			summaryEl.textContent = this.isTracing ? `${text} · updating…` : text;
 		}
-		if (applyBtn) {
-			applyBtn.disabled = this.isTracing || total === 0;
-		}
+		blockApply(
+			this.isTracing
+				? 'Wait until the image is traced.'
+				: total === 0
+					? 'No primitives detected: change the settings.'
+					: undefined
+		);
 
 		if (warningEl) {
 			if (total > TRACE_PRIMITIVE_WARNING) {

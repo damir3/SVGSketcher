@@ -105,6 +105,7 @@ export class LinkDialog {
 		this.loading?.abort();
 		this.loading = loading;
 		this.field.readOnly = this.submit.disabled = loading !== undefined;
+		this.submit.title = loading ? 'Wait until the file is loaded.' : '';
 		this.submit.textContent = loading ? 'Loading…' : (this.request?.action ?? '');
 	}
 

@@ -382,7 +382,10 @@ export class ToolPopup<TFieldId extends string = string> {
 		const field = this.fieldMap.get(id);
 		if (!field) return;
 		field.input.readOnly = readOnly;
-		if (field.lockBtn) field.lockBtn.disabled = readOnly;
+		if (field.lockBtn) {
+			field.lockBtn.disabled = readOnly;
+			this.updateLockUI(field);
+		}
 	}
 
 	public isFieldVisible(id: TFieldId): boolean {
@@ -627,7 +630,8 @@ export class ToolPopup<TFieldId extends string = string> {
 		if (field.isLocked) field.lockBtn.classList.add('locked');
 		else field.lockBtn.classList.remove('locked');
 		field.lockBtn.innerHTML = field.isLocked ? POPUP_LOCK_ICON : POPUP_UNLOCK_ICON;
-		field.lockBtn.title = `${field.isLocked ? 'Unlock' : 'Lock'} ${field.config.label.toLowerCase()}`;
+		const label = `${field.isLocked ? 'Unlock' : 'Lock'} ${field.config.label.toLowerCase()}`;
+		field.lockBtn.title = field.lockBtn.disabled ? `${label}\nIt cannot change at this step.` : label;
 	}
 
 	protected updateAllEvalPreviews(): void {
