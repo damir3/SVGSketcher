@@ -104,76 +104,14 @@ With **Extend**, click near the end you want to extend. A shared vertex stays in
 
 ## Connect an AI agent
 
-There are two ways to let an agent work with the sketch open in SVG Sketcher:
+An AI agent that controls your browser can draw and edit in the live demo. There is nothing to install or build:
 
-- An AI agent that controls your browser and can run scripts in a page works [in the page itself](#work-in-the-page-without-a-server). There is nothing to install, and it works in the [live demo](https://damir3.github.io/SVGSketcher/) too. Files stay up to you.
-- An AI agent on the same computer that supports [MCP](https://modelcontextprotocol.io) works [through a server](#set-up-the-server). It can also open and write files, place images, and take pictures of the sketch.
+1. Open the [live demo](https://damir3.github.io/SVGSketcher/) in the browser that the agent controls.
+2. Tell the agent what to draw, for example: “Run `svgSketcher.help()` on this page, then draw a 60 × 40 mm plate with a 12 mm hole in the middle.”
 
-The server gives the agent these tools:
+You see each change as it is made, and **Undo** takes it back like your own. Opening and saving files stays up to you.
 
-- `get_status` reports the open sketch, its unsaved changes, and its degrees of freedom.
-- `get_sketch` describes the curves, points, constraints, parameters, and closed regions.
-- `measure` gives exact sizes, distances, and angles, and the areas of closed regions.
-- `screenshot` returns a picture of the whole sketch, the current view, or a chosen area.
-- `check_sketch` looks for what may be wrong: open contours, points that only seem to meet, redundant or contradicting constraints, curves on top of each other, and labels that are hard to read. It changes nothing.
-- `describe_commands` explains to the agent how to write an edit, with an example.
-- `edit_sketch` draws curves with constraints and dimensions, writes texts, and changes dimensions, parameters, and line types. It can move the label of a dimension, or arrange the dimensions so that they do not cover the drawing or each other. It can write a note around the value of a dimension, such as `2×R8`, and add leaders: notes with an arrow to a curve or a point. It can draw center marks and centerlines, which follow the curves and are exported to SVG and DXF. It can also trim, extend, break, fillet, chamfer, offset, transform, mirror, and repeat curves in a pattern, or remove them. It can put a picture from a file under the drawing, to redraw it or to compare the sketch with it: two places of the picture and their coordinates give its scale and position. It can name curves, points, constraints, and texts, and use these names and yours in later edits. The agent can also try an edit without making it, and get a picture of what would come of it.
-- `undo_redo` takes the agent's own changes back, or makes them again.
-- `new_sketch` starts an empty sketch.
-- `open_file` opens an SVG or DXF file.
-- `save_copy` writes an SVG that opens for editing again.
-- `export_drawing` writes a plain SVG or a DXF for other programs.
-
-An edit is one step of Undo. If any part of it cannot be done, or the constraints contradict each other, nothing changes, and the agent is told which constraints stand in the way. The agent cannot change anything while you are drawing, typing a value, or have a dialog open. It cannot convert images to primitives, or change the settings of an existing pattern.
-
-### Work in the page without a server
-
-Open SVG Sketcher in the browser that the agent controls, and ask it to run `svgSketcher.help()` on the page. That tells it which tools there are and how to call them:
-
-```js
-await svgSketcher.call('get_status');
-await svgSketcher.call('measure', { targets: ['Line-1'] });
-```
-
-The tools are `get_status`, `get_sketch`, `measure`, `check_sketch`, `describe_commands`, `edit_sketch`, `undo_redo`, and `new_sketch`. The agent looks at the page itself instead of using `screenshot`. It cannot open or write files: open, save, and export them yourself, and add a reference image with **File → Add Image…**. The agent can then move the image into place. This way needs no connection code, because an agent that controls the browser can use the page like you do.
-
-SVG Sketcher sends the sketch nowhere, but the agent's provider receives what the agent reads.
-
-The page also offers the same tools through [WebMCP](https://developer.chrome.com/docs/ai/webmcp), a way for browser agents to find the tools of a page. It is experimental: in Chrome, turn on `chrome://flags/#enable-webmcp-testing`. Without WebMCP, `svgSketcher` works all the same.
-
-### Set up the server
-
-You need Node.js 20 or later. From the repository root, install the dependencies and build the kernel as described in [Quick Start](#quick-start), then build the server:
-
-```bash
-cd mcp
-npm ci
-npm run build
-```
-
-Then add the server to your AI agent: the command is `node`, and its argument is the full path of `mcp/dist/svg-sketcher-mcp.mjs`. Agents that read [`.mcp.json`](./.mcp.json) from the folder they are started in find the server by themselves when you start them in the repository.
-
-Start SVG Sketcher with `npm run dev` and ask the agent for the SVG Sketcher status. It gives you a link to open, or a code for **File → Connect Agent…** in a tab that is already open. SVG Sketcher asks before it connects. The agent button in the header shows the connection. Click it to see the agent's latest changes or to disconnect. If SVG Sketcher runs at another address, add `--app <url>` to the server's arguments. To use the live demo, paste the code there, or add `--app https://damir3.github.io/SVGSketcher/`. Chrome then asks whether the site may access other apps and services on this device: allow it.
-
-### Access and files
-
-The server accepts connections only from this computer, only from SVG Sketcher's own addresses, and only with the token in the link. It keeps the port and the token in `~/.svg-sketcher/mcp.json`.
-
-The agent opens and writes files only in the folder the server was started in. With `.mcp.json` that is the repository. To allow other folders instead, add `--root <folder>` to the server's arguments, once for each. A server started in your home folder or above it may use no files until you add one.
-
-The agent replaces a file only if it asks for that explicitly. If your sketch has unsaved changes, SVG Sketcher asks you before the agent opens another one or starts a new one.
-
-### Work without a browser
-
-With `--headless`, the server keeps the sketch itself, and no SVG Sketcher tab is needed. Name an SVG or DXF file to start with, or none for an empty sketch. From the repository root:
-
-```bash
-node mcp/dist/svg-sketcher-mcp.mjs --headless samples/chainring.svg --root samples
-```
-
-The agent has the same tools, except `screenshot`, and it gets no picture of an edit that it tries. It cannot place image files, or draw dimensions in an exported SVG. Only `save_copy` keeps its work: what is in no file is lost when the server stops. The server may read the file you name even if it is not in a `--root` folder. Text uses the fonts that come with SVG Sketcher: Arial, Times New Roman, and Courier New. In an SVG, any other font is replaced by Arial. In a DXF, text in it is left out. The agent is told in both cases.
-
-The build copies the geometry kernel into the server. After `npm run build:kernel`, build the server again. Without a kernel it is built for work with a tab only.
+If your agent cannot control a browser, or should work with files itself, connect it [through a local server](./docs/ai-agents.md#mcp-server). The [AI agent guide](./docs/ai-agents.md) has the details of both ways.
 
 ## Development
 
@@ -193,23 +131,13 @@ Follow [Quick Start](#quick-start) for the initial setup. For subsequent session
 
 ### Builds and tests
 
-| Command | Purpose |
-| --- | --- |
-| `npm run build` | Build the production app using the existing WebAssembly kernel. |
-| `npm run build:wasm` | Rebuild both the kernel and the production app. |
-| `npm test` | Run the editor tests against the compiled kernel. |
-| `npm run test:rust` | Run the Rust workspace tests. |
-| `npm run check` | Check TypeScript types and formatting, check Rust formatting, and run the editor tests. |
-| `npm --prefix mcp run build` | Check the types of the MCP server and build it. |
-| `npm --prefix mcp test` | Run the tests of the MCP server. Those without a browser need a compiled kernel. |
+```bash
+npm run check          # types, formatting, and editor tests
+npm run test:rust      # kernel tests
+npm run build:wasm     # kernel and production app, in dist/
+```
 
-See the [Rust kernel guide](./docs/rust-kernel.md) for setup and verification, and the [benchmark guide](./benchmarks/README.md) for performance measurements on reproducible scenes.
-
-## Embedding
-
-Call [`startSketcher`](./src/app.ts) after mounting the `#app` element. The optional `onReady` callback provides the sketch, canvas, viewport, and methods to set the sketch name and supply fixed reference geometry for snapping and region display.
-
-Pass a `projectionHost` to enable **Project** (`U`). The host handles hover and pick events so users can project model edges and points into the sketch as fixed references. Embedded editors default to **Export SVG…**. The standalone app uses `svgAction: 'save'` for **Save…**.
+More in the guides to the [Rust kernel](./docs/rust-kernel.md), the [benchmarks](./benchmarks/README.md), and the [MCP server](./docs/ai-agents.md#build-and-test).
 
 ## License
 
