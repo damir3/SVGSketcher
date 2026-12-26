@@ -36,6 +36,7 @@ import centerline from '../assets/icons/centerline.svg?raw';
 import hiddenLine from '../assets/icons/hidden-line.svg?raw';
 import phantomLine from '../assets/icons/phantom-line.svg?raw';
 import cuttingPlane from '../assets/icons/cutting-plane.svg?raw';
+import agent from '../assets/icons/agent.svg?raw';
 import snap from '../assets/icons/snap.svg?raw';
 import trim from '../assets/icons/trim.svg?raw';
 import fillet from '../assets/icons/fillet.svg?raw';
@@ -171,6 +172,7 @@ export const ICONS = {
 	hidden: hiddenLine,
 	phantom: phantomLine,
 	cutting_plane: cuttingPlane,
+	agent,
 	snap,
 	trim,
 	extend,

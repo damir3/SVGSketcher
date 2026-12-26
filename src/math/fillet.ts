@@ -141,6 +141,67 @@ export interface FilletCandidate {
 	result?: FilletResult | null;
 }
 
+const newFilletId = () => `fillet-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+
+/** A fillet of the corner where exactly two curves meet. */
+export function findFilletCandidateForPoint(sketch: SketchDocument, pointId: string): FilletCandidate | null {
+	const { valid, primitives } = getConnectedPrimitivesForPoint(sketch, pointId);
+	if (!valid) return null;
+	const [first, second] = primitives;
+	return {
+		id: newFilletId(),
+		vertexPointId: pointId,
+		primitive1: { type: first.type, id: first.id },
+		primitive2: { type: second.type, id: second.id },
+		endPointId1: first.endPointId,
+		endPointId2: second.endPointId,
+	};
+}
+
+/** A fillet between two curves: at the corner they share, or else near the given places on them. */
+export function createFilletCandidate(
+	sketch: SketchDocument,
+	first: FilletCandidate['primitive1'],
+	second: FilletCandidate['primitive2'],
+	clickPos1: Vec2,
+	clickPos2: Vec2
+): FilletCandidate {
+	const endPoints = ({ type, id }: FilletCandidate['primitive1']): string[] => {
+		if (type === 'spline') {
+			const ids = sketch.splines.get(id)?.pointIds ?? [];
+			return ids.length >= 2 ? [ids[0], ids[ids.length - 1]] : [];
+		}
+		const line = type === 'line' ? sketch.lines.get(id) : undefined;
+		if (line) return [line.p1Id, line.p2Id];
+		const arc = type === 'arc' ? sketch.arcs.get(id) : undefined;
+		return arc ? [arc.startPointId, arc.endPointId] : [];
+	};
+	const candidate: FilletCandidate = {
+		id: newFilletId(),
+		primitive1: { type: first.type, id: first.id },
+		primitive2: { type: second.type, id: second.id },
+		clickPos1,
+		clickPos2,
+	};
+	const secondEnds = endPoints(second);
+	for (const end of endPoints(first)) {
+		const { pointIds } = getConnectedPrimitivesForPoint(sketch, end);
+		const shared = sketch.points.has(end) ? secondEnds.find(id => pointIds.has(id)) : undefined;
+		if (shared) return { ...candidate, vertexPointId: end, endPointId1: end, endPointId2: shared };
+	}
+	return candidate;
+}
+
+export function getFilletOptions(sketch: SketchDocument, fillet: FilletCandidate): FilletOptions {
+	return {
+		cornerVertex: fillet.vertexPointId ? sketch.points.get(fillet.vertexPointId)?.clone() : undefined,
+		clickPos1: fillet.clickPos1,
+		clickPos2: fillet.clickPos2,
+		endPointId1: fillet.endPointId1,
+		endPointId2: fillet.endPointId2,
+	};
+}
+
 function supported(curve: GeoCurve) {
 	return curve.type === 'segment' || curve.type === 'arc' || curve.type === 'spline';
 }

@@ -2455,6 +2455,39 @@ textarea.pattern-num-input {
 	border-color: var(--cad-red-solid-hover);
 }
 
+/* --- AGENT CONNECTION --- */
+.agent-dialog [hidden] {
+	display: none;
+}
+
+.agent-connect,
+.agent-connected {
+	display: grid;
+	gap: 12px;
+}
+
+.agent-dialog ul {
+	display: grid;
+	gap: 4px;
+	padding-left: 18px;
+	overflow-wrap: anywhere;
+}
+
+.agent-dialog .agent-error {
+	color: var(--cad-red-solid);
+}
+
+.agent-status[data-state="connected"] {
+	border-color: var(--cad-blue);
+	background-color: var(--cad-blue-soft);
+	color: var(--cad-blue);
+}
+
+.agent-status[data-state="connecting"],
+.agent-status[data-state="waiting"] {
+	color: var(--text-muted);
+}
+
 /* --- PARAMETERS MODAL POPUP --- */
 .param-modal-backdrop {
 	position: fixed;

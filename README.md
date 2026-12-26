@@ -25,6 +25,7 @@ First time setting up the project? See [Prerequisites](#prerequisites).
 - **Constraints.** Fix geometry, join points, or attach a point to a curve or midpoint. Constrain orientation, parallelism, perpendicularity, collinearity, tangency, concentricity, symmetry, and equal lengths or radii. Use the axes and origin as references.
 - **Dimensions and parameters.** Set distances, angles, radii, and diameters. Define a parameter such as `width` under **Edit → Parameters…**, then use `width / 2` in a dimension. Changing `width` updates every dimension that depends on it.
 - **Workspace.** Select by dragging a box, snap to geometry, and switch between solid and engineering lines. The **View** menu controls the grid, closed-region fills, constraint badges, dimension labels, and light or dark theme.
+- **AI agents.** Let an MCP client such as Claude Code [draw and edit in the open sketch](#connect-an-ai-agent), or work on files without a browser.
 
 ### SVG, DXF, and image tracing
 
@@ -100,6 +101,58 @@ Use **Break** to split a line or circular arc at the intersections bounding the 
 
 With **Extend**, click near the end you want to extend. A shared vertex stays in place on the extended curve. If a line's length comes from an expression, the expression still controls the distance between the original endpoints. Closing an arc into a circle keeps its radius dimension and tangencies.
 
+## Connect an AI agent
+
+An MCP client on the same computer, such as Claude Code, can work with the sketch open in SVG Sketcher. It has these tools:
+
+- `get_status` reports the open sketch, its unsaved changes, and its degrees of freedom.
+- `get_sketch` describes the curves, points, constraints, parameters, and closed regions.
+- `measure` gives exact sizes, distances, and angles, and the areas of closed regions.
+- `screenshot` returns a picture of the whole sketch, the current view, or a chosen area.
+- `describe_commands` explains to the agent how to write an edit, with an example.
+- `edit_sketch` draws curves with constraints and dimensions, and changes dimensions, parameters, and line types. It can also trim, extend, break, fillet, chamfer, offset, transform, mirror, and repeat curves in a pattern, or remove them.
+- `undo_redo` takes the agent's own changes back, or makes them again.
+- `new_sketch` starts an empty sketch.
+- `open_file` opens an SVG or DXF file.
+- `save_copy` writes an SVG that opens for editing again.
+- `export_drawing` writes a plain SVG or a DXF for other programs.
+
+An edit is one step of Undo. If any part of it cannot be done, or the constraints contradict each other, nothing changes. The agent cannot change anything while you are drawing, typing a value, or have a dialog open. It cannot create text or images, or change the settings of an existing pattern.
+
+### Set up the server
+
+You need Node.js 20 or later. From the repository root, install the dependencies and build the kernel as described in [Quick Start](#quick-start), then build the server:
+
+```bash
+cd mcp
+npm ci
+npm run build
+```
+
+Claude Code reads [`.mcp.json`](./.mcp.json) when you start it in the repository, and asks before it uses the server. In another client, add a server that runs `node` with the full path of `mcp/dist/svg-sketcher-mcp.mjs`.
+
+Start SVG Sketcher with `npm run dev` and ask the agent for the SVG Sketcher status. It gives you a link to open, or a code for **File → Connect Agent…** in a tab that is already open. SVG Sketcher asks before it connects. The agent button in the header shows the connection. Click it to see the agent's latest changes or to disconnect. If SVG Sketcher runs at another address, add `--app <url>` to the server's arguments.
+
+### Access and files
+
+The server accepts connections only from this computer, only from SVG Sketcher's own addresses, and only with the token in the link. It keeps the port and the token in `~/.svg-sketcher/mcp.json`.
+
+The agent opens and writes files only in the folder the server was started in. With `.mcp.json` that is the repository. To allow other folders instead, add `--root <folder>` to the server's arguments, once for each. A server started in your home folder or above it may use no files until you add one.
+
+The agent replaces a file only if it asks for that explicitly. If your sketch has unsaved changes, SVG Sketcher asks you before the agent opens another one or starts a new one.
+
+### Work without a browser
+
+With `--headless`, the server keeps the sketch itself, and no SVG Sketcher tab is needed. Name an SVG or DXF file to start with, or none for an empty sketch. From the repository root:
+
+```bash
+node mcp/dist/svg-sketcher-mcp.mjs --headless samples/chainring.svg --root samples
+```
+
+The agent has the same tools, except `screenshot`, and it cannot draw dimensions in an exported SVG. Only `save_copy` keeps its work: what is in no file is lost when the server stops. The server may read the file you name even if it is not in a `--root` folder. Text uses the fonts that come with SVG Sketcher: Arial, Times New Roman, and Courier New. In an SVG, any other font is replaced by Arial. In a DXF, text in it is left out. The agent is told in both cases.
+
+The build copies the geometry kernel into the server. After `npm run build:kernel`, build the server again. Without a kernel it is built for work with a tab only.
+
 ## Development
 
 ### Prerequisites
@@ -125,6 +178,8 @@ Follow [Quick Start](#quick-start) for the initial setup. For subsequent session
 | `npm test` | Run the editor tests against the compiled kernel. |
 | `npm run test:rust` | Run the Rust workspace tests. |
 | `npm run check` | Check TypeScript types and formatting, check Rust formatting, and run the editor tests. |
+| `npm --prefix mcp run build` | Check the types of the MCP server and build it. |
+| `npm --prefix mcp test` | Run the tests of the MCP server. Those without a browser need a compiled kernel. |
 
 See the [Rust kernel guide](./docs/rust-kernel.md) for setup and verification, and the [benchmark guide](./benchmarks/README.md) for performance measurements on reproducible scenes.
 

@@ -50,9 +50,12 @@ function getEntity(sketch: SketchDocument, id: string): Entity | undefined {
 	return (sketch.getPrimitive(id) as Entity | undefined) ?? sketch.texts.get(id);
 }
 
-export function getTransformSelection(sketch: SketchDocument) {
+/** What a transform takes along: the given curves, points and texts, or those selected. */
+export function getTransformSelection(
+	sketch: SketchDocument,
+	selected = [...sketch.getSelectedPrimitives().map(p => p.id), ...sketch.selection.textIds]
+) {
 	const entities = new Map<string, Entity>();
-	const selected = [...sketch.getSelectedPrimitives().map(p => p.id), ...sketch.selection.textIds];
 	const previewIds = new Set(selected);
 	const include = (id: string) => {
 		const entity = getEntity(sketch, id);
@@ -120,7 +123,9 @@ export function applyTransform(
 	sketch: SketchDocument,
 	selection: TransformSelection,
 	values: TransformValues,
-	copy: boolean
+	copy: boolean,
+	/** Gets the ID of the copy of each entity. Without it, the copies are selected. */
+	copies?: Map<string, string>
 ): number {
 	if (!Object.values(values).every(Number.isFinite) || values.scale < selection.minScale) {
 		throw new Error('Invalid transform parameters.');
@@ -367,7 +372,9 @@ export function applyTransform(
 
 		sketch.rebuildParamManager();
 		sketch.solve();
-		if (copy) {
+		if (copy && copies) {
+			for (const [source, id] of ids) copies.set(source, id);
+		} else if (copy) {
 			sketch.selectEntities(
 				selection.selected.flatMap(id => {
 					const entity = entities.get(id);

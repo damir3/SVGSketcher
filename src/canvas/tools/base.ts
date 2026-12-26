@@ -65,6 +65,10 @@ export abstract class BaseTool implements ITool {
 		return false;
 	}
 
+	hasUnfinishedWork(): boolean {
+		return this.isBusy();
+	}
+
 	shouldSnap(): boolean | 'no-grid' {
 		return true;
 	}

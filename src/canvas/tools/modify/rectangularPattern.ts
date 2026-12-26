@@ -1,4 +1,4 @@
-import { prepareCopies } from '../../../model/copyGeometry';
+import { createRectangularPattern } from '../../../model/createCopies';
 import { patternDirections as computeRectangularPatternDirections } from '../../../math/copyGeometry';
 import { LINE_DISTANCE_PX } from '../../distances';
 import { hitGizmoHandle } from '../../modifyPreviews';
@@ -7,7 +7,6 @@ import { BaseTool } from '../base';
 import type { ToolContext, ToolMouseEvent } from '../types';
 import type { HoverTarget, FindHoverTargetOptions } from '../hoverTarget';
 import { Vec2 } from '../../../math/vector';
-import { type RectangularPatternCopyData } from '../../../solver/constraints/rectangularPattern';
 import {
 	calculateObjectsCentroid,
 	collectPatternCheckboxesToAABB,
@@ -659,92 +658,34 @@ export class RectangularPatternTool extends BaseTool {
 			return false;
 		}
 
-		const { u1, u2 } = this.computeDirections();
-
-		const indices: Array<{ i: number; j: number }> = [];
-		for (let i = 0; i < maxI; i++)
-			for (let j = 0; j < maxJ; j++)
-				if ((i || j) && (!state.suppression || !state.suppressedIndices.has(i * 1000 + j))) indices.push({ i, j });
-		const results = prepareCopies(
-			this.ctx.sketch,
-			state.selectedObjectIds,
-			indices.map(({ i, j }) => ({
-				type: 'rectangular' as const,
-				i,
-				j,
-				distance1: state.distance1,
-				direction1: state.direction1,
-				distance2: state.distance2,
-				direction2: state.direction2,
-				u1,
-				u2,
-			}))
-		);
-		const prepared = new Map(indices.map(({ i, j }, k) => [`${i},${j}`, results[k]]));
-		this.ctx.sketch.beginTransaction();
-
-		const copies: RectangularPatternCopyData[] = [];
-		for (let i = 0; i < maxI; i++) {
-			for (let j = 0; j < maxJ; j++) {
-				if (i === 0 && j === 0) continue;
-				const copyIndex = i * 1000 + j;
-				if (state.suppression && state.suppressedIndices.has(copyIndex)) continue;
-
-				const copy = this.ctx.sketch.generateRectangularPatternCopy(
-					Array.from(state.selectedObjectIds),
-					i,
-					j,
-					state.distance1,
-					state.direction1,
-					state.distance2,
-					state.direction2,
-					u1,
-					u2,
-					prepared.get(`${i},${j}`)
-				);
-				if (copy) {
-					copies.push(copy);
-				}
-			}
-		}
-
-		if (copies.length === 0) {
+		const constraint = createRectangularPattern(this.ctx.sketch, {
+			sourceIds: Array.from(state.selectedObjectIds),
+			line1Id: state.line1Id,
+			quantity1: state.quantity1,
+			distance1: state.distance1,
+			distance1Expression: state.distance1Expression,
+			direction1: state.direction1,
+			line2Id: state.line2Id,
+			quantity2: state.quantity2,
+			distance2: state.distance2,
+			distance2Expression: state.distance2Expression,
+			direction2: state.direction2,
+			suppression: state.suppression,
+			suppressedIndices: Array.from(state.suppressedIndices),
+		});
+		if (!constraint) {
 			this.ctx.showToast('All pattern copies are suppressed');
-			this.ctx.sketch.rollbackTransaction();
 			return false;
 		}
-
-		const constraint = this.ctx.sketch.addRectangularPatternConstraint(
-			Array.from(state.selectedObjectIds),
-			state.line1Id,
-			state.line2Id,
-			state.quantity1,
-			state.distance1,
-			state.direction1,
-			state.quantity2,
-			state.distance2,
-			state.direction2,
-			state.suppression,
-			Array.from(state.suppressedIndices),
-			copies,
-			undefined,
-			state.distance1Expression,
-			state.distance2Expression
-		);
-
-		this.ctx.sketch.solve();
-		this.ctx.sketch.commitTransaction();
 
 		this.state = null;
 		this.gizmoDragState = null;
 		this.onStateChange?.();
 		this.ctx.setTool('select');
 
-		if (constraint) {
-			this.ctx.sketch.selectEntity(constraint.id, 'constraint', false);
-		}
+		this.ctx.sketch.selectEntity(constraint.id, 'constraint', false);
 
-		this.ctx.showToast(`Rectangular pattern created (${copies.length} copies)`);
+		this.ctx.showToast(`Rectangular pattern created (${constraint.copies.length} copies)`);
 		this.ctx.requestRender();
 		return true;
 	}

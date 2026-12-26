@@ -1,4 +1,4 @@
-import { prepareCopies } from '../../../model/copyGeometry';
+import { createCircularPattern } from '../../../model/createCopies';
 import { LINE_DISTANCE_PX } from '../../distances';
 import { AABB } from '../../../math/aabb';
 import { BaseTool } from '../base';
@@ -538,68 +538,29 @@ export class CircularPatternTool extends BaseTool {
 			return false;
 		}
 
-		const keys = Array.from({ length: N - 1 }, (_, i) => i + 1).filter(k => !suppression || !suppressedIndices.has(k));
-		const prepared = prepareCopies(
-			this.ctx.sketch,
-			selectedObjectIds,
-			keys.map(index => ({ type: 'circular' as const, center: centerPt, index, quantity: N, distribution, angle }))
-		);
-		const byIndex = new Map(keys.map((key, i) => [key, prepared[i]]));
-		this.ctx.sketch.beginTransaction();
-
-		const copies = [];
-		let totalCreated = 0;
-
-		for (let k = 1; k < N; k++) {
-			if (suppression && suppressedIndices.has(k)) continue;
-			const copy = this.ctx.sketch.generatePatternCopy(
-				centerPointId,
-				Array.from(selectedObjectIds),
-				k,
-				N,
-				distribution,
-				angle,
-				byIndex.get(k)
-			);
-			if (copy) {
-				copies.push(copy);
-				totalCreated += copy.createdEntityIds.length;
-			}
-		}
-
-		if (copies.length === 0) {
-			this.ctx.showToast('All pattern copies are suppressed');
-			this.ctx.sketch.rollbackTransaction();
-			return false;
-		}
-
-		const constraint = this.ctx.sketch.addCircularPatternConstraint(
+		const constraint = createCircularPattern(this.ctx.sketch, {
+			sourceIds: Array.from(selectedObjectIds),
 			centerPointId,
-			Array.from(selectedObjectIds),
+			quantity: N,
 			distribution,
 			angle,
-			N,
+			angleExpression: this.state.angleExpression,
 			suppression,
-			Array.from(suppressedIndices),
-			copies,
-			undefined,
-			false,
-			this.state.angleExpression
-		);
-
-		this.ctx.sketch.solve();
-		this.ctx.sketch.commitTransaction();
+			suppressedIndices: Array.from(suppressedIndices),
+		});
+		if (!constraint) {
+			this.ctx.showToast('All pattern copies are suppressed');
+			return false;
+		}
 
 		this.popup.hide();
 		this.state = null;
 		this.onStateChange?.();
 		this.ctx.setTool('select');
 
-		if (constraint) {
-			this.ctx.sketch.selectEntity(constraint.id, 'constraint', false);
-		}
+		this.ctx.sketch.selectEntity(constraint.id, 'constraint', false);
 
-		this.ctx.showToast(`Circular pattern created (${copies.length} copies)`);
+		this.ctx.showToast(`Circular pattern created (${constraint.copies.length} copies)`);
 		this.ctx.requestRender();
 		return true;
 	}

@@ -20,6 +20,10 @@ import { dispatchToolModeChange } from '../modeChangeEvent';
 export class ChamferTool extends BaseTool {
 	readonly id = 'chamfer' as const;
 
+	override hasUnfinishedWork(): boolean {
+		return this.candidate !== null || this.firstLine !== null;
+	}
+
 	shouldExitOnUndo(): boolean {
 		return true;
 	}

@@ -371,6 +371,10 @@ export class DimensionTool extends BaseTool {
 		this.ctx.requestRender();
 	}
 
+	override hasUnfinishedWork(): boolean {
+		return this.state.step > 0 || this.radialDraft !== null || this.pairDraft !== null;
+	}
+
 	private setState(partial: Partial<DimensionState> = {}): void {
 		this.state = { ...EMPTY_STATE, ...partial };
 	}

@@ -57,6 +57,8 @@ type HistoryPatch = {
 	idCounter?: { before: number; after: number };
 	changedKeys: string[];
 	coalesce?: boolean;
+	/** What the step is, when it was not the user who made it. */
+	label?: string;
 };
 
 const SNAPSHOT_COLLECTIONS: readonly SnapshotCollection[] = [
@@ -176,12 +178,14 @@ export class HistoryManager {
 	private redoStack: HistoryPatch[] = [];
 	private pending: SketchSnapshot | null = null;
 	private coalescePending = true;
+	private pendingLabel: string | undefined;
 	private maxHistory = 60;
 
-	pushState(snapshot: SketchSnapshot, coalesce = true): void {
+	pushState(snapshot: SketchSnapshot, coalesce = true, label?: string): void {
 		if (this.pending) this.finalize(snapshot);
 		this.pending = snapshot;
 		this.coalescePending = coalesce;
+		this.pendingLabel = label;
 	}
 
 	private finalize(after: SketchSnapshot): void {
@@ -190,6 +194,7 @@ export class HistoryManager {
 		this.pending = null;
 		if (!patch) return;
 		patch.coalesce = this.coalescePending;
+		if (this.pendingLabel !== undefined) patch.label = this.pendingLabel;
 		this.redoStack = [];
 		const previous = this.undoStack[this.undoStack.length - 1];
 		if (
@@ -221,6 +226,18 @@ export class HistoryManager {
 	}
 	canRedo(): boolean {
 		return this.redoStack.length > 0;
+	}
+
+	/** The step that Undo or Redo takes next. A step without a label is the user's. */
+	nextStep(direction: 'undo' | 'redo', currentSnapshot: SketchSnapshot): { label?: string } | undefined {
+		this.finalize(currentSnapshot);
+		const patch = (direction === 'undo' ? this.undoStack : this.redoStack).at(-1);
+		return patch && (patch.label === undefined ? {} : { label: patch.label });
+	}
+
+	/** Labels of the steps that Undo can take back, the latest first. */
+	labels(): string[] {
+		return this.undoStack.flatMap(({ label }) => (label === undefined ? [] : [label])).reverse();
 	}
 
 	undo(currentSnapshot: SketchSnapshot): SketchSnapshot | null {

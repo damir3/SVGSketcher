@@ -727,7 +727,11 @@ export interface SvgExportSettings {
 	strokeWidth: number;
 }
 
-export type SvgExportOptions = SvgExportLayers & Partial<SvgExportSettings>;
+export type SvgExportOptions = SvgExportLayers &
+	Partial<SvgExportSettings> & {
+		/** Keeps the data that opens the sketch for editing in the file. On unless set to false. */
+		metadata?: boolean;
+	};
 
 function readExportSettings(settings?: SvgExportSettings): SvgExportSettings | undefined {
 	return settings && Number.isFinite(settings.strokeWidth) && settings.strokeWidth > 0
@@ -1084,7 +1088,11 @@ export function exportSketchToSVG(
 		groups.push(`<g id="dimensions" transform="${scaleTransform}">${dimensions.svg}</g>`);
 	}
 
-	return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">\n  <metadata id="sketcher-metadata">\n    <![CDATA[\n${jsonString}\n    ]]>\n  </metadata>\n  ${[...images, ...groups].join('\n  ')}\n</svg>`;
+	const metadata =
+		layers.metadata === false
+			? ''
+			: `  <metadata id="sketcher-metadata">\n    <![CDATA[\n${jsonString}\n    ]]>\n  </metadata>\n`;
+	return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">\n${metadata}  ${[...images, ...groups].join('\n  ')}\n</svg>`;
 }
 
 export function importSketchFromSVG(

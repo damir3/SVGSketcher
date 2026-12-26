@@ -230,12 +230,28 @@ export class CanvasInteraction implements SelectInteractionHost {
 
 	undoSketch(): boolean {
 		if (!this.sketch.undo()) return false;
+		this.sketchChangedOutside();
+		return true;
+	}
+
+	/** Shows a sketch that was changed by other means than the active tool. */
+	sketchChangedOutside(): void {
 		if (this.activeToolInstance?.shouldExitOnUndo?.(this.sketch)) {
 			this.setTool('select');
 		} else {
 			this.render();
 		}
-		return true;
+	}
+
+	/** Whether the user has begun something that a change from outside would spoil. */
+	hasUnfinishedWork(): boolean {
+		return (
+			this.sketch.isInTransaction() ||
+			SelectTool.isInteracting(this) ||
+			this.curveDragState !== null ||
+			this.isDraggingConstraint ||
+			Boolean(this.activeToolInstance?.hasUnfinishedWork?.())
+		);
 	}
 
 	redoSplinePoint(): boolean {

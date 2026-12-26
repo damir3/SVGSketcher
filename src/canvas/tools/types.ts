@@ -280,6 +280,9 @@ export interface ITool {
 	/** Returns true if tool is in the middle of a multi-step operation */
 	isBusy?(): boolean;
 
+	/** Whether something is begun that a change of the sketch from outside would spoil. */
+	hasUnfinishedWork?(): boolean;
+
 	/** Returns false to temporarily suppress snapping, or 'no-grid' to suppress only grid snapping (e.g. arc endpoints) */
 	shouldSnap?(): boolean | 'no-grid';
 

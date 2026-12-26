@@ -400,7 +400,7 @@ export class SketchDocument {
 		}
 	}
 
-	commitTransaction(coalesce = true): void {
+	commitTransaction(coalesce = true, label?: string): void {
 		if (this.batchDepth <= 0) return;
 		if (this.batchDepth === 1 && this.inferredConstraintIds.size) {
 			const ids = [...this.inferredConstraintIds];
@@ -410,7 +410,7 @@ export class SketchDocument {
 		this.batchDepth--;
 		if (this.batchDepth === 0) {
 			if (this.batchSnapshot) {
-				this.history.pushState(this.batchSnapshot, coalesce);
+				this.history.pushState(this.batchSnapshot, coalesce, label);
 				this.batchSnapshot = null;
 			}
 			this.notify();
@@ -482,6 +482,25 @@ export class SketchDocument {
 			return true;
 		}
 		return false;
+	}
+
+	/** Takes in a state made in another document as one undo step. The label tells it from the user's own steps. */
+	applySnapshot(snapshot: SketchSnapshot, label: string): void {
+		this.beginTransaction();
+		this.restoreSnapshot(snapshot);
+		this.commitTransaction(false, label);
+		// Closes the step, so that nothing the user does next gets into it.
+		this.canUndo();
+	}
+
+	/** The step that Undo or Redo takes next. A step without a label is the user's. */
+	nextHistoryStep(direction: 'undo' | 'redo'): { label?: string } | undefined {
+		return this.history.nextStep(direction, this.takeSnapshot());
+	}
+
+	/** Labels of the steps that Undo can take back, the latest first. */
+	historyLabels(): string[] {
+		return this.history.labels();
 	}
 
 	clearHistory(): void {

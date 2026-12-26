@@ -2,7 +2,7 @@ import newDocument from '../assets/icons/new-document.svg?raw';
 import save from '../assets/icons/save.svg?raw';
 import { ICONS } from './icons';
 
-export function headerMenus(isMac: boolean, svgAction: 'save' | 'export'): string {
+export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent = false): string {
 	const item = (
 		id: string,
 		label: string,
@@ -35,6 +35,7 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export'): strin
 				item('export-dxf', 'Export DXF…', ICONS.export),
 			],
 			[item('add-image', 'Add Image…', ICONS.image)],
+			...(agent ? [[item('agent', 'Connect Agent…', ICONS.agent)]] : []),
 			[item('settings', 'Settings…', ICONS.settings)],
 		]),
 		menu('Edit', [

@@ -29,3 +29,10 @@ jobs:
         run: npm run build:wasm
       - name: Test full editor suite with WASM backend
         run: npm test
+      - name: Install MCP server dependencies
+        run: npm --prefix mcp ci
+      # After the kernel: the server works without a browser only with a copy of it.
+      - name: Build MCP server
+        run: npm --prefix mcp run build
+      - name: Test MCP server
+        run: npm --prefix mcp test

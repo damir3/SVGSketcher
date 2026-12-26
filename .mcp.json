@@ -1,0 +1,8 @@
+{
+	"mcpServers": {
+		"svg-sketcher": {
+			"command": "node",
+			"args": ["mcp/dist/svg-sketcher-mcp.mjs"]
+		}
+	}
+}

@@ -1,4 +1,4 @@
-import { prepareCopies } from '../../../model/copyGeometry';
+import { mirrorObjects } from '../../../model/createCopies';
 import { findTransformObjectId, formatLineLengthLabel } from './utils';
 import { BaseTool } from '../base';
 import type { ToolContext, ToolMouseEvent } from '../types';
@@ -224,157 +224,11 @@ export class MirrorTool extends BaseTool {
 			return false;
 		}
 
-		const pA = this.ctx.sketch.points.get(mirrorLine.p1Id);
-		const pB = this.ctx.sketch.points.get(mirrorLine.p2Id);
-		if (!pA || !pB) return false;
-
-		const prepared = prepareCopies(
-			this.ctx.sketch,
-			[...selectedObjectIds].filter(id => id !== mirrorLineId),
-			[{ type: 'mirror', a: pA, b: pB }]
-		)[0];
-		if (!prepared.result.valid) {
+		const newCreatedItems = mirrorObjects(this.ctx.sketch, selectedObjectIds, mirrorLineId);
+		if (!newCreatedItems) {
 			this.ctx.showToast('Mirror line length is zero');
 			return false;
 		}
-
-		this.ctx.sketch.beginTransaction();
-
-		// Map from original point ID to reflected point ID
-		const pointMap = new Map<string, string>();
-
-		const getOrReflectPoint = (origPtId: string): string => {
-			if (pointMap.has(origPtId)) {
-				return pointMap.get(origPtId)!;
-			}
-			const pt = this.ctx.sketch.points.get(origPtId);
-			if (!pt) return origPtId;
-
-			// Only sketch points can be shared with the new geometry.
-			if (
-				!this.ctx.sketch.isFixedReference(origPtId) &&
-				(origPtId === mirrorLine.p1Id ||
-					origPtId === mirrorLine.p2Id ||
-					(prepared.near(origPtId, pt) && !this.ctx.sketch.isSplineHandlePoint(origPtId)))
-			) {
-				pointMap.set(origPtId, origPtId);
-				if (origPtId !== mirrorLine.p1Id && origPtId !== mirrorLine.p2Id) {
-					if (mirrorLine.id === 'axis_x') {
-						this.ctx.sketch.addPointOnAxisConstraint(origPtId, 'x');
-					} else if (mirrorLine.id === 'axis_y') {
-						this.ctx.sketch.addPointOnAxisConstraint(origPtId, 'y');
-					} else {
-						this.ctx.sketch.addPointOnLineConstraint(origPtId, mirrorLine.id);
-					}
-				}
-				return origPtId;
-			}
-
-			// Reflect point
-			const refPos = prepared.point(origPtId, pt);
-			const newPt = this.ctx.sketch.addPoint(refPos, false);
-			pointMap.set(origPtId, newPt.id);
-
-			// Automatically add SymmetryConstraint
-			this.ctx.sketch.addSymmetryConstraint(origPtId, newPt.id, mirrorLine.id, true);
-			return newPt.id;
-		};
-
-		const newCreatedItems: Array<{
-			id: string;
-			type: 'point' | 'line' | 'circle' | 'arc' | 'ellipse' | 'elliptical_arc' | 'spline';
-		}> = [];
-
-		// Mirror each primitive in selectedObjectIds
-		for (const objId of selectedObjectIds) {
-			if (objId === mirrorLineId) continue; // Cannot mirror mirror line across itself
-
-			// 1. Line
-			const line = this.ctx.sketch.lines.get(objId);
-			if (line) {
-				const np1Id = getOrReflectPoint(line.p1Id);
-				const np2Id = getOrReflectPoint(line.p2Id);
-				if (np1Id !== np2Id) {
-					const newLine = this.ctx.sketch.addLine(np1Id, np2Id, line.isSplineHandle ? 'construction' : line.lineType);
-					newCreatedItems.push({ id: newLine.id, type: 'line' });
-				}
-				continue;
-			}
-
-			// 2. Circle
-			const circle = this.ctx.sketch.circles.get(objId);
-			if (circle) {
-				const nCenterId = getOrReflectPoint(circle.centerId);
-				const newCircle = this.ctx.sketch.addCircle(nCenterId, circle.radius, circle.lineType);
-				this.ctx.sketch.addEqualRadiusConstraint(circle.id, newCircle.id);
-				newCreatedItems.push({ id: newCircle.id, type: 'circle' });
-				continue;
-			}
-
-			// 3. Arc
-			const arc = this.ctx.sketch.arcs.get(objId);
-			if (arc) {
-				const nCenterId = getOrReflectPoint(arc.centerId);
-				const nStartId = getOrReflectPoint(arc.startPointId);
-				const nEndId = getOrReflectPoint(arc.endPointId);
-				const newArc = this.ctx.sketch.addArc(nCenterId, nStartId, nEndId, arc.radius, !arc.clockwise, arc.lineType);
-				this.ctx.sketch.inferConstraints(() => this.ctx.sketch.addEqualRadiusConstraint(arc.id, newArc.id));
-				newCreatedItems.push({ id: newArc.id, type: 'arc' });
-				continue;
-			}
-
-			// 4. Ellipse
-			const ellipse = this.ctx.sketch.ellipses.get(objId);
-			if (ellipse) {
-				const nCenterId = getOrReflectPoint(ellipse.centerId);
-				const nMajorId = getOrReflectPoint(ellipse.majorAxisPointId);
-				const nMinorId = getOrReflectPoint(ellipse.minorAxisPointId);
-				const newEllipse = this.ctx.sketch.addEllipse(nCenterId, nMajorId, nMinorId, ellipse.isConstruction);
-				newCreatedItems.push({ id: newEllipse.id, type: 'ellipse' });
-				continue;
-			}
-
-			// 5. Elliptical Arc
-			const elArc = this.ctx.sketch.ellipticalArcs.get(objId);
-			if (elArc) {
-				const nCenterId = getOrReflectPoint(elArc.centerId);
-				const nMajorId = getOrReflectPoint(elArc.majorAxisPointId);
-				const nMinorId = getOrReflectPoint(elArc.minorAxisPointId);
-				const nStartId = getOrReflectPoint(elArc.startPointId);
-				const nEndId = getOrReflectPoint(elArc.endPointId);
-				const newElArc = this.ctx.sketch.addEllipticalArc(
-					nCenterId,
-					nMajorId,
-					nMinorId,
-					nStartId,
-					nEndId,
-					!elArc.clockwise,
-					elArc.isConstruction
-				);
-				newCreatedItems.push({ id: newElArc.id, type: 'elliptical_arc' });
-				continue;
-			}
-
-			const spline = this.ctx.sketch.splines.get(objId);
-			if (spline) {
-				const copy = this.ctx.sketch.copySpline(spline, getOrReflectPoint);
-				newCreatedItems.push({ id: copy.id, type: 'spline' });
-				continue;
-			}
-
-			// Standalone Point
-			const pt = this.ctx.sketch.points.get(objId);
-			if (pt) {
-				const nPtId = getOrReflectPoint(pt.id);
-				if (nPtId !== pt.id) {
-					newCreatedItems.push({ id: nPtId, type: 'point' });
-				}
-				continue;
-			}
-		}
-
-		this.ctx.sketch.solve();
-		this.ctx.sketch.commitTransaction();
 
 		this.state = null;
 		this.onStateChange?.();

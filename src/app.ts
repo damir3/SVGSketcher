@@ -1,7 +1,9 @@
 import { Vec2, type XY } from './math/vector';
 import './style.css';
 import { DEFAULT_ZOOM } from './constants';
+import type { AgentTarget } from './automation/startAgent';
 import { SketchDocument } from './model/sketch';
+import { SketchRevision } from './model/sketchRevision';
 import { getImageBounds } from './model/image';
 import { Viewport } from './canvas/viewport';
 import { SVGRenderer } from './canvas/renderer';
@@ -73,6 +75,8 @@ export interface SketcherOptions {
 	projectionHost?: ProjectionHost;
 	/** Shown at the end of the header. */
 	version?: string;
+	/** Lets an agent work in the sketch. Embedded editors leave it out. */
+	agent?: (target: AgentTarget) => void;
 }
 
 function initApp(options: SketcherOptions): void {
@@ -98,7 +102,7 @@ function initApp(options: SketcherOptions): void {
 					<div class="brand-title">SVG Sketcher</div>
 				</div>
 				<div class="header-divider"></div>
-				${headerMenus(isMac, svgAction)}
+				${headerMenus(isMac, svgAction, options.agent !== undefined)}
 				<input type="file" id="file-input-image" accept="image/*" hidden />
 				<input type="file" id="file-input-sketch" accept=".svg,image/svg+xml,.dxf" hidden />
 			</div>
@@ -106,6 +110,11 @@ function initApp(options: SketcherOptions): void {
 			<div class="sketch-name" id="sketch-name">Untitled Sketch</div>
 
 			<div class="header-actions">
+				${
+					options.agent
+						? `<button type="button" class="btn-header btn-icon agent-status" id="agent-status" aria-haspopup="dialog" hidden>${ICONS.agent}</button>`
+						: ''
+				}
 				<button class="btn-header btn-icon active" id="btn-snap-header" title="Toggle Grid and Guide Snapping" aria-label="Toggle Grid and Guide Snapping">
 					${ICONS.snap}
 				</button>
@@ -592,8 +601,11 @@ function initApp(options: SketcherOptions): void {
 	const exportLayers = exportForm.querySelectorAll<HTMLInputElement>('[name="layers"]');
 	let sceneFileName: string | undefined;
 	let loadRequest = 0;
+	const revision = new SketchRevision(sketch);
+	/** The sketch is that of a file now, or a new one. */
 	function setFile(name?: string): void {
 		sceneFileName = name;
+		revision.markSaved();
 		if (options.useFileNameAsSketchName !== false) setSketchName(name?.replace(/\.svg$/i, '') ?? 'Untitled Sketch');
 	}
 
@@ -606,6 +618,10 @@ function initApp(options: SketcherOptions): void {
 			sketch.constraints.size ||
 			sketch.canUndo();
 		if (hasContent && !window.confirm('Start a new sketch? Unsaved changes will be lost.')) return;
+		resetSketch();
+	}
+
+	function resetSketch(): void {
 		loadRequest++;
 		imageRequest++;
 		interaction.setTool('select');
@@ -705,12 +721,11 @@ function initApp(options: SketcherOptions): void {
 		}
 	};
 
-	function loadDxf(fileName: string, content: string): void {
+	type OpenResult = { error?: string; notes: string[] };
+
+	function openDxf(fileName: string, content: string): OpenResult {
 		const result = sketch.importDXF(content);
-		if (!result.success) {
-			alert(`Failed to load DXF: ${result.error || 'Unknown error'}`);
-			return;
-		}
+		if (!result.success) return { error: result.error || 'Unknown error', notes: [] };
 		// The sketch is saved as SVG from here on.
 		setFile(fileName.replace(/\.dxf$/i, '.svg'));
 		updateUndoRedoButtons();
@@ -719,6 +734,29 @@ function initApp(options: SketcherOptions): void {
 		fitToView(false);
 		const notes = describeDxfImport(result);
 		showToast([`Opened: ${fileName}.`, ...notes].join(' '), notes.length ? REFUSAL_TOAST_MS : undefined);
+		return { notes };
+	}
+
+	function openSvg(fileName: string, content: string): OpenResult {
+		const result = sketch.importSVG(content);
+		if (!result.success) return { error: result.error || 'Unknown error', notes: [] };
+		setFile(fileName);
+		updateUndoRedoButtons();
+		if (result.exportSettings) {
+			exportStrokeWidth.value = String(result.exportSettings.strokeWidth);
+			saveExportSettings();
+		}
+		imageRequest++;
+		if (interaction.activeTool === 'image') interaction.setTool('select');
+		if (result.viewport && viewport.restoreState(result.viewport)) {
+			renderer.render(sketch, viewport);
+			zoomLevel.textContent = `${Math.round(viewport.zoom * 100)}%`;
+		} else {
+			fitToView(false);
+		}
+		const notes = sketch.images.size ? ['Use Replace Image to relink local images.'] : [];
+		showToast(notes.length ? `Opened: ${fileName}. ${notes[0]}` : `Opened: ${fileName}`);
+		return { notes };
 	}
 
 	function loadSketchFile(file: File): void {
@@ -734,35 +772,8 @@ function initApp(options: SketcherOptions): void {
 			if (request !== loadRequest) return;
 			const content = e.target?.result;
 			if (typeof content !== 'string') return;
-			if (isDxf) {
-				loadDxf(file.name, content);
-				return;
-			}
-
-			const result = sketch.importSVG(content);
-			if (result.success) {
-				setFile(file.name);
-				updateUndoRedoButtons();
-				if (result.exportSettings) {
-					exportStrokeWidth.value = String(result.exportSettings.strokeWidth);
-					saveExportSettings();
-				}
-				imageRequest++;
-				if (interaction.activeTool === 'image') interaction.setTool('select');
-				if (result.viewport && viewport.restoreState(result.viewport)) {
-					renderer.render(sketch, viewport);
-					zoomLevel.textContent = `${Math.round(viewport.zoom * 100)}%`;
-				} else {
-					fitToView(false);
-				}
-				showToast(
-					sketch.images.size
-						? `Opened: ${file.name}. Use Replace Image to relink local images.`
-						: `Opened: ${file.name}`
-				);
-			} else {
-				alert(`Failed to load SVG: ${result.error || 'Unknown error'}`);
-			}
+			const { error } = (isDxf ? openDxf : openSvg)(file.name, content);
+			if (error) alert(`Failed to load ${isDxf ? 'DXF' : 'SVG'}: ${error}`);
 		};
 		reader.onerror = () => {
 			showToast('Failed to read file');
@@ -892,8 +903,43 @@ function initApp(options: SketcherOptions): void {
 		}
 	});
 
+	/** Why an agent has to wait with its changes. */
+	function busyReason(): string | undefined {
+		if (document.querySelector('dialog[open]')) return 'A dialog is open in SVG Sketcher.';
+		if (document.querySelector('.dimension-popup:not(.hidden), .inspector-inline-editor:not(.hidden)'))
+			return 'The user is typing a value in SVG Sketcher.';
+		if (interaction.hasUnfinishedWork())
+			return `The user is in the middle of something in SVG Sketcher (tool: ${interaction.activeTool}).`;
+		return undefined;
+	}
+
 	updateUndoRedoButtons();
 	renderer.render(sketch, viewport);
+	options.agent?.({
+		sketch,
+		revision,
+		viewport,
+		name: () => document.getElementById('sketch-name')!.textContent ?? '',
+		busy: busyReason,
+		changed: (label, first) => {
+			interaction.sketchChangedOutside();
+			if (first) fitToView(false);
+			showToast(`Agent: ${label}`);
+		},
+		restore: direction => {
+			if (direction === 'undo') return interaction.undoSketch();
+			if (!sketch.redo()) return false;
+			interaction.sketchChangedOutside();
+			return true;
+		},
+		newSketch: resetSketch,
+		openFile: (name, content) => {
+			loadRequest++;
+			return (/\.dxf$/i.test(name) ? openDxf : openSvg)(name, content);
+		},
+		exportDimensions: strokeWidth => renderer.exportDimensions(sketch, viewport, strokeWidth),
+		showToast,
+	});
 	options.onReady?.({
 		sketch,
 		canvas: svg,

@@ -10,12 +10,19 @@ import {
 	calculateFilletGeometry,
 	findMaxFilletRadius,
 	commitFilletsToSketch,
+	createFilletCandidate,
+	findFilletCandidateForPoint,
+	getFilletOptions,
 	type FilletCandidate,
 	type FilletResult,
 } from '../../../math/fillet';
 
 export class FilletTool extends BaseTool {
 	readonly id = 'fillet' as const;
+
+	override hasUnfinishedWork(): boolean {
+		return this.pendingFillets.length > 0 || this.filletFirstPrimitive !== null;
+	}
 
 	shouldExitOnUndo(): boolean {
 		return true;
@@ -348,21 +355,10 @@ export class FilletTool extends BaseTool {
 		return this.pendingFillets.find(pf => pf.id === this.activeFilletId) ?? this.pendingFillets.at(-1);
 	}
 
-	private buildFilletOptions(pf: FilletCandidate) {
-		const cornerVertex = pf.vertexPointId ? this.ctx.sketch.points.get(pf.vertexPointId)?.clone() : undefined;
-		return {
-			cornerVertex,
-			clickPos1: pf.clickPos1,
-			clickPos2: pf.clickPos2,
-			endPointId1: pf.endPointId1,
-			endPointId2: pf.endPointId2,
-		};
-	}
-
 	private findMaxRadiusForCandidate(pf: FilletCandidate, initialMax: number): number | null {
 		const c1 = this.ctx.toGeoCurve(pf.primitive1.type, pf.primitive1.id);
 		const c2 = this.ctx.toGeoCurve(pf.primitive2.type, pf.primitive2.id);
-		return c1 && c2 ? findMaxFilletRadius(c1, c2, this.buildFilletOptions(pf), initialMax, 0.1) : null;
+		return c1 && c2 ? findMaxFilletRadius(c1, c2, getFilletOptions(this.ctx.sketch, pf), initialMax, 0.1) : null;
 	}
 
 	private removePendingFilletAt(existingIdx: number): boolean {
@@ -384,7 +380,7 @@ export class FilletTool extends BaseTool {
 		const c2 = this.ctx.toGeoCurve(candidate.primitive2.type, candidate.primitive2.id);
 		let candidateResult: FilletResult | null = null;
 		if (c1 && c2) {
-			const filletOpts = this.buildFilletOptions(candidate);
+			const filletOpts = getFilletOptions(this.ctx.sketch, candidate);
 			candidateResult = calculateFilletGeometry(c1, c2, this.filletRadius, filletOpts);
 			if (!candidateResult) {
 				const maxR = findMaxFilletRadius(c1, c2, filletOpts, Math.max(100, this.filletRadius), 0.1);
@@ -431,21 +427,9 @@ export class FilletTool extends BaseTool {
 			return;
 		}
 
-		const [prim1, prim2] = conn.primitives;
 		const pt = this.ctx.sketch.points.get(pointId);
-		if (!pt) return;
-
-		this.commitPendingCandidate(
-			{
-				id: `fillet-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-				vertexPointId: pointId,
-				primitive1: { type: prim1.type, id: prim1.id },
-				primitive2: { type: prim2.type, id: prim2.id },
-				endPointId1: prim1.endPointId,
-				endPointId2: prim2.endPointId,
-			},
-			pt
-		);
+		const candidate = findFilletCandidateForPoint(this.ctx.sketch, pointId);
+		if (pt && candidate) this.commitPendingCandidate(candidate, pt);
 	}
 
 	private addFilletForPrimitives(
@@ -466,52 +450,9 @@ export class FilletTool extends BaseTool {
 			return;
 		}
 
-		const candidate: FilletCandidate = {
-			id: `fillet-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-			primitive1: { type: prim1.type, id: prim1.id },
-			primitive2: { type: prim2.type, id: prim2.id },
-			clickPos1,
-			clickPos2,
-		};
-
-		const getEndpoints = (p: { type: 'line' | 'arc' | 'spline'; id: string }): string[] => {
-			if (p.type === 'line') {
-				const l = this.ctx.sketch.lines.get(p.id);
-				return l ? [l.p1Id, l.p2Id] : [];
-			}
-			if (p.type === 'arc') {
-				const a = this.ctx.sketch.arcs.get(p.id);
-				return a ? [a.startPointId, a.endPointId] : [];
-			}
-			if (p.type === 'spline') {
-				const s = this.ctx.sketch.splines.get(p.id);
-				return s && s.pointIds.length >= 2 ? [s.pointIds[0], s.pointIds[s.pointIds.length - 1]] : [];
-			}
-			return [];
-		};
-
-		const eps1 = getEndpoints(prim1);
-		const eps2 = getEndpoints(prim2);
-		let sharedCornerPt: Vec2 | undefined;
-
-		for (const ep1 of eps1) {
-			const conn1 = getConnectedPrimitivesForPoint(this.ctx.sketch, ep1);
-			for (const ep2 of eps2) {
-				if (conn1.pointIds.has(ep2)) {
-					const pt = this.ctx.sketch.points.get(ep1);
-					if (pt) {
-						sharedCornerPt = pt.clone();
-						candidate.vertexPointId = ep1;
-						candidate.endPointId1 = ep1;
-						candidate.endPointId2 = ep2;
-						break;
-					}
-				}
-			}
-			if (sharedCornerPt) break;
-		}
-
-		this.commitPendingCandidate(candidate, sharedCornerPt ?? clickPos1);
+		const candidate = createFilletCandidate(this.ctx.sketch, prim1, prim2, clickPos1, clickPos2);
+		const corner = candidate.vertexPointId ? this.ctx.sketch.points.get(candidate.vertexPointId) : undefined;
+		this.commitPendingCandidate(candidate, corner ?? clickPos1);
 	}
 
 	private recalculatePendingFillets(): void {
@@ -519,7 +460,7 @@ export class FilletTool extends BaseTool {
 			const c1 = this.ctx.toGeoCurve(pf.primitive1.type, pf.primitive1.id);
 			const c2 = this.ctx.toGeoCurve(pf.primitive2.type, pf.primitive2.id);
 			if (c1 && c2) {
-				pf.result = calculateFilletGeometry(c1, c2, this.filletRadius, this.buildFilletOptions(pf));
+				pf.result = calculateFilletGeometry(c1, c2, this.filletRadius, getFilletOptions(this.ctx.sketch, pf));
 			}
 		}
 	}
