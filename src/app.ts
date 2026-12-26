@@ -8,7 +8,7 @@ import { getImageBounds } from './model/image';
 import { Viewport } from './canvas/viewport';
 import { SVGRenderer } from './canvas/renderer';
 import { SVG_EXPORT_STYLE } from './canvas/styles';
-import { CanvasInteraction } from './canvas/interaction';
+import { CanvasInteraction, isEditableElement } from './canvas/interaction';
 import type { SnapReferences } from './canvas/snapping';
 import type { ProjectionHost } from './canvas/tools/types';
 import { Toolbar, showToast } from './ui/toolbar';
@@ -873,6 +873,36 @@ function initApp(options: SketcherOptions): void {
 		true
 	);
 
+	const viewCommands = new Map([
+		['KeyC', btnConstraintBadgesHeader],
+		['KeyD', btnDimensionsHeader],
+		['KeyG', document.getElementById('grid-toggle') as HTMLButtonElement],
+	]);
+	// Capture view commands too: the canvas would switch to the tool with the same letter.
+	window.addEventListener(
+		'keydown',
+		e => {
+			if (
+				!e.shiftKey ||
+				e.ctrlKey ||
+				e.metaKey ||
+				e.altKey ||
+				e.isComposing ||
+				e.defaultPrevented ||
+				isEditableElement(e.target as HTMLElement | null) ||
+				isEditableElement(document.activeElement as HTMLElement | null) ||
+				document.querySelector('dialog[open]')
+			)
+				return;
+			const command = viewCommands.get(e.code);
+			if (!command) return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (!e.repeat) command.click();
+		},
+		true
+	);
+
 	// Keyboard Shortcuts
 	window.addEventListener('keydown', e => {
 		const target = e.target as HTMLElement | null;
@@ -888,17 +918,7 @@ function initApp(options: SketcherOptions): void {
 			return;
 		}
 		const activeEl = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
-		const isEditable = (el: HTMLElement | null) =>
-			Boolean(
-				el &&
-					((typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement) ||
-						(typeof HTMLTextAreaElement !== 'undefined' && el instanceof HTMLTextAreaElement) ||
-						el.tagName === 'INPUT' ||
-						el.tagName === 'TEXTAREA' ||
-						el.tagName === 'SELECT' ||
-						el.isContentEditable)
-			);
-		if (isEditable(target) || isEditable(activeEl)) {
+		if (isEditableElement(target) || isEditableElement(activeEl)) {
 			return;
 		}
 

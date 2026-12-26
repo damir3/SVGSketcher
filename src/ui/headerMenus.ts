@@ -18,9 +18,9 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent 
 			<span>${icon}</span>${label}${shortcut ? `<kbd aria-hidden="true">${shortcut}</kbd>` : ''}
 		</button>`;
 	};
-	const toggle = (id: string, label: string) => `
-		<button type="button" role="menuitemcheckbox" tabindex="-1" id="${id}" aria-checked="true">
-			<span aria-hidden="true">✓</span>${label}
+	const toggle = (id: string, label: string, key?: string) => `
+		<button type="button" role="menuitemcheckbox" tabindex="-1" id="${id}" aria-checked="true" ${key ? `aria-keyshortcuts="Shift+${key}"` : ''}>
+			<span aria-hidden="true">✓</span>${label}${key ? `<kbd aria-hidden="true">${isMac ? '⇧' : 'Shift+'}${key}</kbd>` : ''}
 		</button>`;
 	const menu = (name: string, groups: string[][]) => `
 		<div class="header-menu">
@@ -49,10 +49,10 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent 
 		menu('View', [
 			[item('fit-view', 'Fit to View', ICONS.fitView, 'Z', 'none')],
 			[
-				toggle('grid-toggle', 'Grid'),
+				toggle('grid-toggle', 'Grid', 'G'),
+				toggle('btn-constraint-badges-header', 'Constraints', 'C'),
+				toggle('btn-dimensions-header', 'Dimensions', 'D'),
 				toggle('btn-regions-header', 'Region Fill'),
-				toggle('btn-constraint-badges-header', 'Constraints'),
-				toggle('btn-dimensions-header', 'Dimensions'),
 			],
 			[item('theme', 'Theme', '')],
 		]),

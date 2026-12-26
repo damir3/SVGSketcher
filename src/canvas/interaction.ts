@@ -76,7 +76,7 @@ const TOOL_KEY_SHORTCUTS: Readonly<Record<string, ToolType>> = {
 	KeyU: 'project',
 };
 
-function isEditableElement(el: HTMLElement | null | undefined): boolean {
+export function isEditableElement(el: HTMLElement | null | undefined): boolean {
 	if (!el) return false;
 	return Boolean(
 		(typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement) ||

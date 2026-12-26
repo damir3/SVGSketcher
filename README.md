@@ -53,6 +53,7 @@ The SVG links to reference images by filename. Keep them next to the SVG for vie
 | Dimension, coincident, horizontal/vertical, fix | `D`, `I`, `H`, `F` |
 | Cancel the current action or return to Select when the tool is idle | `Esc` or right-click |
 | Pan, zoom, fit sketch or selection | Right-drag, scroll, `Z` |
+| Show or hide constraints, dimensions, grid | `Shift+C`, `Shift+D`, `Shift+G` |
 | Temporarily bypass snapping | Hold `Ctrl` |
 | Open, save, edit parameters | `Ctrl+O`, `Ctrl+S`, `Ctrl+P` |
 | Rename the selected curve, point, or text | `F2` |
