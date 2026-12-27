@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server';
+import { version } from '../package.json';
 import * as z from 'zod/v4';
 import {
 	AgentError,
@@ -272,7 +273,7 @@ const text = (value: unknown) => ({ type: 'text' as const, text: JSON.stringify(
 
 /** The only file that knows the MCP SDK. The commands themselves run in the tab, or in this process without one. */
 export function createSketcherServer({ host, tab, files, links }: ServerOptions): McpServer {
-	const server = new McpServer({ name: 'svg-sketcher', version: '0.1.0' }, { instructions: instructions(Boolean(tab)) });
+	const server = new McpServer({ name: 'svg-sketcher', version }, { instructions: instructions(Boolean(tab)) });
 
 	const folders = files.folders.length
 		? files.folders

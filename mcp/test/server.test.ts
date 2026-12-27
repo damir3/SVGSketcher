@@ -26,6 +26,7 @@ test('a client connects a tab with the link and sees the sketch', async context 
 	const before = await call('get_status');
 	assert.equal(before.isError, false);
 	assert.equal(before.value.connected, false);
+	assert.ok(String(before.value.link).startsWith('https://damir3.github.io/SVGSketcher/'));
 	const code = readConnectionCode(String(before.value.link));
 	assert.ok(code);
 	assert.deepEqual(readPairing(file), code);

@@ -1,23 +1,27 @@
 /** The fonts of SVG Sketcher, in place of its module that loads them for a page: here they are files. */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parse, type Font } from 'opentype.js';
 
-const files: Readonly<Record<string, string>> = {
-	arial: 'Arial',
-	'times new roman': 'TimesNewRoman',
-	'courier new': 'CourierNew',
-};
+// The npm archive ships the Liberation families instead of the editor's desktop fonts.
+const files = new Map([
+	['arial', ['Arial', 'LiberationSans']],
+	['times new roman', ['TimesNewRoman', 'LiberationSerif']],
+	['courier new', ['CourierNew', 'LiberationMono']],
+]);
 const loaded = new Map<string, Font>();
 
-/** The font itself, never another one in its place: null unless it comes with SVG Sketcher. */
+/** Only the three supported families. Unknown families are reported at export. */
 export function getLoadedFont(family = 'Arial', bold = false, italic = false): Font | null {
-	const name = files[family.toLowerCase()];
-	if (!name) return null;
+	const names = files.get(family.toLowerCase());
+	if (!names) return null;
+	const [name, liberation] = names;
 	const style = `${bold ? 'Bold' : ''}${italic ? 'Italic' : ''}`;
 	const file = `${name}${style && `-${style}`}.ttf`;
 	let font = loaded.get(file);
 	if (!font) {
-		const { buffer, byteOffset, byteLength } = readFileSync(new URL(`./fonts/${file}`, import.meta.url));
+		const original = new URL(`./fonts/${file}`, import.meta.url);
+		const alternate = new URL(`./fonts/${liberation}-${style || 'Regular'}.ttf`, import.meta.url);
+		const { buffer, byteOffset, byteLength } = readFileSync(existsSync(original) ? original : alternate);
 		font = parse(buffer.slice(byteOffset, byteOffset + byteLength) as ArrayBuffer);
 		loaded.set(file, font);
 	}

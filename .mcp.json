@@ -2,7 +2,7 @@
 	"mcpServers": {
 		"svg-sketcher": {
 			"command": "node",
-			"args": ["mcp/dist/svg-sketcher-mcp.mjs"]
+			"args": ["mcp/dist/svg-sketcher-mcp.mjs", "--app", "http://localhost:5173/"]
 		}
 	}
 }

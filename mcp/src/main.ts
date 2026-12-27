@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
@@ -10,12 +11,13 @@ import { LinkAccess } from './links';
 import { defaultPairingFile, newToken, readPairing, savePairing } from './pairing';
 import { createSketcherServer, type ServerOptions } from './server';
 
+const defaultApp = 'https://damir3.github.io/SVGSketcher/';
 const help = `svg-sketcher-mcp: lets an MCP client work with a sketch of SVG Sketcher.
 
   svg-sketcher-mcp [options]                     Works with an SVG Sketcher tab in the browser
   svg-sketcher-mcp --headless [file] [options]   Works without a browser, on an SVG or DXF file, a link to one, or an empty sketch
 
-  --app <url>       Where SVG Sketcher is served (default: http://localhost:5173/)
+  --app <url>       Where SVG Sketcher is served (default: ${defaultApp})
   --root <folder>   A folder whose drawings may be read and written; give it again for more
                     (default: the folder the server is started in, unless that is the home folder or above it)
   --local-links     Also follow links to this computer and its network. Others are always followed
@@ -40,7 +42,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const { values, positionals } = parseArgs({
 	allowPositionals: true,
 	options: {
-		app: { type: 'string', default: 'http://localhost:5173/' },
+		app: { type: 'string', default: defaultApp },
 		headless: { type: 'boolean', default: false },
 		root: { type: 'string', multiple: true },
 		'local-links': { type: 'boolean', default: false },

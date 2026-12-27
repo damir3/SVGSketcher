@@ -22,37 +22,66 @@ The tools are `get_status`, `get_sketch`, `measure`, `check_sketch`, `describe_c
 
 The page also offers the same tools through [WebMCP](https://developer.chrome.com/docs/ai/webmcp), a way for browser agents to find the tools of a page. It is experimental: in Chrome, turn on `chrome://flags/#enable-webmcp-testing`. Without WebMCP, `svgSketcher` works all the same.
 
+## SVG Sketcher skill
+
+The [skill](../skills/svg-sketcher/SKILL.md) works with either connection. It guides the agent through sketching and verification. You still need an agent that can run scripts in the page or use the MCP server.
+
+Copy the `skills/svg-sketcher` folder into your agent's skills directory. These commands install it for Codex from the repository root on macOS or Linux.
+
+```bash
+mkdir -p "${CODEX_HOME:-$HOME/.codex}/skills"
+cp -R skills/svg-sketcher "${CODEX_HOME:-$HOME/.codex}/skills/"
+```
+
+Start a new conversation and try “Use $svg-sketcher to draw a 60 × 40 mm plate with a centered Ø12 mm hole. Make the width adjustable.” Then ask for an 80 mm width and check that the hole follows.
+
 ## MCP server
 
-The server runs on your computer and connects an agent that supports MCP to SVG Sketcher in your browser. To use it with the [live demo](https://damir3.github.io/SVGSketcher/), you need [Node.js](https://nodejs.org/en/download) 20 or later and Chrome.
+Use Node.js 20 or later with npm. Your MCP client starts the server over standard input and output. Choose one of two modes.
 
-1. Download and build the server that connects the two:
+- **In Chrome**, the agent works in the [live editor](https://damir3.github.io/SVGSketcher/). Follow [Connection](#connection) below.
+- **Without a browser**, add `--headless`. The agent works on files immediately. See [Work without a browser](#work-without-a-browser) for limitations.
 
-   ```bash
-   git clone https://github.com/damir3/SVGSketcher.git
-   cd SVGSketcher
-   npm ci && npm --prefix mcp ci && npm --prefix mcp run build
-   ```
+### Run with npx
 
-2. Add the server to your agent, with the full path of your copy. Many agents take this form:
+The MCP server and agent skill use [MATL-1.0](../README.md#license). Review the terms before distributing either tool or selling an integration.
 
-   ```json
-   {
-     "mcpServers": {
-       "svg-sketcher": {
-         "command": "node",
-         "args": [
-           "/full/path/to/SVGSketcher/mcp/dist/svg-sketcher-mcp.mjs",
-           "--app", "https://damir3.github.io/SVGSketcher/"
-         ]
-       }
-     }
-   }
-   ```
+The [npm package](https://www.npmjs.com/package/svg-sketcher-mcp) includes the geometry kernel. You can use it without a checkout or a local build. Add the following server to your MCP client.
 
-3. Ask the agent to connect to SVG Sketcher. Open the link it gives you in Chrome and click **Connect**. If Chrome asks whether the site may access other apps and services on this device, allow it.
+```json
+{
+  "mcpServers": {
+    "svg-sketcher": {
+      "command": "npx",
+      "args": ["-y", "svg-sketcher-mcp@0.2.0"]
+    }
+  }
+}
+```
 
-This needs no Rust: the geometry kernel is only for [work without a browser](#work-without-a-browser) and for a local copy of the app.
+For Codex, run this command to work in the live editor.
+
+```bash
+codex mcp add svg-sketcher -- npx -y svg-sketcher-mcp@0.2.0
+```
+
+To work on files without a browser, use this command instead.
+
+```bash
+codex mcp add svg-sketcher -- npx -y svg-sketcher-mcp@0.2.0 --headless
+```
+
+### Run from source
+
+You can build the server for the live editor without Rust.
+
+```bash
+git clone https://github.com/damir3/SVGSketcher.git
+cd SVGSketcher
+npm ci && npm --prefix mcp ci && npm --prefix mcp run build
+```
+
+Use `node` as the command and the absolute path to `mcp/dist/svg-sketcher-mcp.mjs` as its first argument. For headless use, build the kernel first as described in [Build and test](#build-and-test).
 
 ### Connection
 
@@ -62,7 +91,7 @@ Chrome guards your computer from sites on the web, so the live demo connects onl
 
 ### Local copy of the app
 
-Set up the project as described in [Quick Start](../README.md#quick-start), build the server with `npm --prefix mcp ci && npm --prefix mcp run build`, and start SVG Sketcher with `npm run dev`. The server gives links to `http://localhost:5173/` unless `--app` says otherwise.
+Set up the project as described in [Quick Start](../README.md#quick-start), build the server with `npm --prefix mcp ci && npm --prefix mcp run build`, and start SVG Sketcher with `npm run dev`. Pass `--app http://localhost:5173/` to connect to the development server.
 
 Agents that read [`.mcp.json`](../.mcp.json) from the folder they are started in find the server by themselves when you start them in the repository.
 
@@ -72,7 +101,7 @@ Add them to the arguments of the server.
 
 | Option | Purpose |
 | --- | --- |
-| `--app <url>` | Where SVG Sketcher is served. The default is `http://localhost:5173/`. |
+| `--app <url>` | Where SVG Sketcher is served. The default is `https://damir3.github.io/SVGSketcher/`. |
 | `--root <folder>` | A folder whose files the agent may open and write. Repeat it for more folders. |
 | `--headless [file]` | Work [without a browser](#work-without-a-browser). |
 | `--local-links` | Let the agent also open links to this computer and its network. |
@@ -111,15 +140,39 @@ With `--headless`, the server keeps the sketch itself, and no SVG Sketcher tab i
 node mcp/dist/svg-sketcher-mcp.mjs --headless samples/chainring.svg --root samples
 ```
 
-The agent has the same tools, except `screenshot`, and it gets no picture of an edit that it tries. It cannot place image files, or draw dimensions in an exported SVG. Only `save_copy` keeps its work: what is in no file is lost when the server stops. The server may read the file you name even if it is not in a `--root` folder. Text uses the fonts that come with SVG Sketcher: Arial, Times New Roman, and Courier New. In an SVG, any other font is replaced by Arial. In a DXF, text in it is left out. The agent is told in both cases.
+The agent has the same tools, except `screenshot`, and it gets no picture of an edit that it tries. It cannot place image files, or draw dimensions in an exported SVG. Only `save_copy` keeps its work: what is in no file is lost when the server stops. The server may read the file you name even if it is not in a `--root` folder. Source builds use Arial, Times New Roman and Courier New. The npm archive uses Liberation Sans, Serif and Mono for those families, so letter outlines can differ. In an SVG, any other font is replaced by Arial. In a DXF, text in it is left out. The agent is told in both cases.
 
 The build copies the geometry kernel into the server. After `npm run build:kernel`, build the server again. Without a kernel it is built for work with a tab only.
 
 ### Build and test
 
-After changing the server, run these from the repository root:
+For a complete build, follow the [development prerequisites](../README.md#prerequisites), then run these commands from the repository root.
 
 ```bash
-npm --prefix mcp run build   # types and the server, in mcp/dist/
-npm --prefix mcp test        # the tests without a browser need a compiled kernel
+npm ci
+npm --prefix mcp ci
+npm run build:kernel
+npm --prefix mcp run build
+npm --prefix mcp test
+npm --prefix mcp run test:package
+(cd mcp && npm pack --pack-destination dist)
 ```
+
+The last command writes the archive to `mcp/dist/`. Packaging requires a compiled kernel. The package test runs the archive with `npx` offline in a temporary folder and checks the example from the skill. To try a local build in your client, replace `svg-sketcher-mcp@0.2.0` with `file:/absolute/path/svg-sketcher-mcp-0.2.0.tgz`.
+
+### Release the MCP server
+
+Only a stable tag of the form `mcp-vX.Y.Z` starts [publication](../.github/workflows/publish-mcp.yml). Ordinary pushes to `main` keep the current npm version. Group related changes into one release. Bump the package version when users need an updated server, geometry kernel or bundled skill.
+
+For a patch release, start from an up-to-date `main` with a clean working tree. Choose `minor` or `major` instead of `patch` when appropriate.
+
+```bash
+(cd mcp && npm version patch --no-git-tag-version)
+tag="mcp-v$(node -p "require('./mcp/package.json').version")"
+git add mcp/package.json mcp/package-lock.json
+git commit -m "Release $tag"
+git tag "$tag"
+git push --atomic origin main "$tag"
+```
+
+The tag must match `mcp/package.json`. GitHub Actions runs the kernel, editor and MCP tests, then publishes the tested archive with provenance. Only the publish job can request an OIDC token. The npm trusted publisher points to `damir3/SVGSketcher` and `publish-mcp.yml`. Keep that setting in sync if the repository or workflow is renamed.

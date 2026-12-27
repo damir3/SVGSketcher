@@ -114,7 +114,9 @@ An AI agent that controls your browser can draw and edit in the live demo. There
 
 You see each change as it is made, and **Undo** takes it back like your own. The agent can open drawings and add images by a link. Files on your computer stay up to you.
 
-If your agent cannot control a browser, or should work with files itself, connect it [through a local server](./docs/ai-agents.md#mcp-server). The [AI agent guide](./docs/ai-agents.md) has the details of both ways.
+To let the agent open and save local files, [connect the MCP server with `npx`](./docs/ai-agents.md#mcp-server). It can also work without a browser.
+
+The optional [SVG Sketcher skill](./skills/svg-sketcher/SKILL.md) teaches an agent to build constrained sketches, verify dimensions and keep the editable SVG alongside a DXF. See the [installation guide](./docs/ai-agents.md#svg-sketcher-skill).
 
 ## Development
 
@@ -144,4 +146,10 @@ More in the guides to the [Rust kernel](./docs/rust-kernel.md), the [benchmarks]
 
 ## License
 
-This project is licensed under the [Apache License 2.0](./LICENSE).
+The SVG Sketcher editor remains under [Apache License 2.0](./LICENSE). Bundled third-party components retain their own licenses.
+
+The [MCP server](./mcp/LICENSE) and [agent skill](./skills/svg-sketcher/LICENSE) are source available under the MirCAD Agent Tools License 1.0 (MATL-1.0).
+
+Personal use, internal business use, paid design work and sales of the resulting designs or products are royalty-free. Commercial redistribution, hosted access for paying customers and paid integrations specifically targeting these tools require a separate written license. This includes paid skills that call a separately installed server, even as an optional dependency. The provider obtains the license. End users need no additional license for otherwise permitted use.
+
+For commercial licensing, contact [Damir Sagidullin](mailto:damir3@gmail.com).
