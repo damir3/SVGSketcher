@@ -1,6 +1,6 @@
 {
   "name": "svg-sketcher-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Create, constrain and export SVG Sketcher drawings from an MCP client, in a browser or headless.",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {

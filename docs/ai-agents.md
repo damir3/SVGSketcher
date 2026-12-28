@@ -53,7 +53,7 @@ The [npm package](https://www.npmjs.com/package/svg-sketcher-mcp) includes the g
   "mcpServers": {
     "svg-sketcher": {
       "command": "npx",
-      "args": ["-y", "svg-sketcher-mcp@0.2.0"]
+      "args": ["-y", "svg-sketcher-mcp@0.2.1"]
     }
   }
 }
@@ -62,13 +62,13 @@ The [npm package](https://www.npmjs.com/package/svg-sketcher-mcp) includes the g
 For Codex, run this command to work in the live editor.
 
 ```bash
-codex mcp add svg-sketcher -- npx -y svg-sketcher-mcp@0.2.0
+codex mcp add svg-sketcher -- npx -y svg-sketcher-mcp@0.2.1
 ```
 
 To work on files without a browser, use this command instead.
 
 ```bash
-codex mcp add svg-sketcher -- npx -y svg-sketcher-mcp@0.2.0 --headless
+codex mcp add svg-sketcher -- npx -y svg-sketcher-mcp@0.2.1 --headless
 ```
 
 ### Run from source
@@ -158,7 +158,7 @@ npm --prefix mcp run test:package
 (cd mcp && npm pack --pack-destination dist)
 ```
 
-The last command writes the archive to `mcp/dist/`. Packaging requires a compiled kernel. The package test runs the archive with `npx` offline in a temporary folder and checks the example from the skill. To try a local build in your client, replace `svg-sketcher-mcp@0.2.0` with `file:/absolute/path/svg-sketcher-mcp-0.2.0.tgz`.
+The last command writes the archive to `mcp/dist/`. Packaging requires a compiled kernel. The package test runs the archive with `npx` offline in a temporary folder and checks the example from the skill. To try a local build in your client, replace `svg-sketcher-mcp@0.2.1` with `file:/absolute/path/svg-sketcher-mcp-0.2.1.tgz`.
 
 ### Release the MCP server
 
