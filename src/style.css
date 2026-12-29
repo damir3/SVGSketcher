@@ -54,13 +54,7 @@ body {
 }
 
 .brand-icon {
-	width: 28px;
-	height: 28px;
-	background: linear-gradient(135deg, var(--cad-blue), var(--cad-blue-light));
-	border-radius: 6px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
+	border-radius: 6.5px;
 	box-shadow: 0 2px 6px color-mix(in srgb, var(--cad-blue) 25%, transparent);
 }
 

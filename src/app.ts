@@ -1,5 +1,6 @@
 import { Vec2, type XY } from './math/vector';
 import './style.css';
+import appIcon from './assets/favicon.svg';
 import { DEFAULT_ZOOM } from './constants';
 import type { AgentTarget } from './automation/startAgent';
 import { SketchDocument } from './model/sketch';
@@ -96,11 +97,7 @@ function initApp(options: SketcherOptions): void {
 		<header class="cad-header">
 			<div class="header-start">
 				<div class="brand">
-					<div class="brand-icon">
-						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5">
-							<polygon points="12 2 2 22 22 22"/>
-						</svg>
-					</div>
+					<img class="brand-icon" src="${appIcon}" width="28" height="28" alt="" draggable="false" />
 					<div class="brand-title">SVG Sketcher</div>
 				</div>
 				<div class="header-divider"></div>
