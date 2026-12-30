@@ -1,7 +1,15 @@
 import type { SketchImage } from '../model/image';
 import type { SketchDocument } from '../model/sketch';
+import {
+	selectedCenterline,
+	selectedCenterMarks,
+	setCenterline,
+	setCenterMarks,
+	turnCenterMarks,
+} from '../model/centerLines';
 import { getSelectionCount } from '../model/selection';
 import type { SketchSpline, SketchText } from '../model/types';
+import { formatDimensionValue } from '../canvas/dimensionGeometry';
 import type { CanvasInteraction } from '../canvas/interaction';
 import type { HoverTarget } from '../canvas/tools/hoverTarget';
 import { parseNumericOrExpression } from '../math/expression';
@@ -14,6 +22,7 @@ import {
 	CircularPatternConstraint,
 	RectangularPatternConstraint,
 } from '../solver/constraints';
+import { isAnnotationEnabled } from '../settings/preferences';
 import { ICONS } from './icons';
 import { bindNameTitle, editName, renderNameTitle } from './panels/inspector/nameTitle';
 import type { IInspectable, InspectorContext } from './panels/inspector/types';
@@ -49,7 +58,7 @@ const CONSTRAINT_ICON_MAP: Record<string, string> = {
 	circular_pattern: ICONS.circular_pattern,
 	rectangular_pattern: ICONS.rectangular_pattern,
 	offset: ICONS.offsetOneSide,
-	leader: ICONS.dimension,
+	leader: ICONS.leader,
 	center_mark: ICONS.centerline,
 	centerline: ICONS.centerline,
 };
@@ -215,7 +224,7 @@ export class Sidebar {
 
 		const totalSelectedCount = getSelectionCount(this.sketch);
 
-		if (totalSelectedCount === 0) return '';
+		if (totalSelectedCount === 0) return this.renderRegion();
 
 		if (totalSelectedCount === 1) {
 			if (activeTool === 'transform') return '';
@@ -225,6 +234,25 @@ export class Sidebar {
 		}
 
 		return this.renderMultiSelectionInspector(handlePointIds);
+	}
+
+	/** The closed region that was clicked. */
+	private renderRegion(): string {
+		const region = this.interaction?.regionPick?.region;
+		if (!region) return '';
+		const { area, holes } = region;
+		// Of a tiny one, two decimals would leave nothing.
+		const value = area < 1 ? Number(area.toPrecision(3)) : formatDimensionValue(area);
+		return `
+			<div class="inspector-card">
+				<div class="inspector-card-title">
+					<span class="panel-card-icon">${ICONS.regions}</span>
+					<span>Region</span>
+				</div>
+				<div class="inspector-row"><span>Area:</span> <strong>${value} mm²</strong></div>
+				${holes.length ? `<div class="inspector-row" title="Not counted in the area"><span>Holes:</span> <strong>${holes.length}</strong></div>` : ''}
+			</div>
+		`;
 	}
 
 	private renderMultiSelectionInspector(handlePointIds: Set<string>): string {
@@ -296,8 +324,94 @@ export class Sidebar {
 					${renderedItems.join('')}
 					${remaining > 0 ? `<div class="inspector-empty-primitives">...and ${remaining} more selected</div>` : ''}
 				</div>
+				${this.renderCenterlineCheckbox()}
+				${this.renderCenterMarkControls()}
 			</div>
 		`;
+	}
+
+	/** The axis of the two selected curves, points or lines. */
+	private getSelectedCenterline() {
+		// Other tools select things for themselves.
+		if ((this.interaction?.activeTool ?? 'select') !== 'select') return null;
+		const axis = selectedCenterline(this.sketch);
+		// One that is there can be taken away even with center lines off in Settings.
+		return axis && (axis.shown || isAnnotationEnabled('centerLines')) ? axis : null;
+	}
+
+	private renderCenterlineCheckbox(): string {
+		const axis = this.getSelectedCenterline();
+		if (!axis) return '';
+		const title = this.sketch.selection.lineIds.size
+			? 'Draw a center line midway between the two lines'
+			: 'Draw a center line through the two centers';
+		return `
+			<div class="inspector-divider"></div>
+			<label class="inspector-param-row inspector-checkbox-row" title="${title}">
+				<span class="inspector-param-label">Centerline:</span>
+				<input type="checkbox" id="insp-centerline"${axis.shown ? ' checked' : ''} />
+			</label>
+		`;
+	}
+
+	/** The center marks of all that is selected. */
+	private getSelectedCenterMarks() {
+		if (!['select', 'turn_marks'].includes(this.interaction?.activeTool ?? 'select')) return null;
+		const { marked, unmarked, turnable } = selectedCenterMarks(this.sketch);
+		// Those that are there can be taken away or set upright even with center lines off in Settings.
+		const canAdd = isAnnotationEnabled('centerLines');
+		return {
+			marked,
+			targets: canAdd ? [...marked, ...unmarked] : marked,
+			toTurn: canAdd ? turnable.filter(({ aroundId }) => aroundId === undefined) : [],
+			turned: turnable.filter(({ aroundId }) => aroundId !== undefined),
+		};
+	}
+
+	private renderCenterMarkControls(): string {
+		const marks = this.getSelectedCenterMarks();
+		if (!marks) return '';
+		const { marked, targets, toTurn, turned } = marks;
+		const checkbox = targets.length
+			? `
+			<label class="inspector-param-row inspector-checkbox-row" title="Draw center lines through the center of each selected curve and point">
+				<span class="inspector-param-label">Center Mark:</span>
+				<input type="checkbox" id="insp-center-marks"${marked.length === targets.length ? ' checked' : ''} />
+			</label>`
+			: '';
+		const button = (id: string, label: string, title: string) =>
+			`<button type="button" class="btn-mirror-cancel" id="${id}" title="${title}">${label}</button>`;
+		const buttons = [
+			toTurn.length ? button('insp-turn-marks', 'Turn to Center…', 'Turn the selected marks towards one center') : '',
+			turned.length ? button('insp-upright-marks', 'Set Upright', 'Set the selected marks upright again') : '',
+		].join('');
+		if (!checkbox && !buttons) return '';
+		return `
+			<div class="inspector-divider"></div>
+			${checkbox}
+			${buttons ? `<div class="mirror-actions center-mark-actions">${buttons}</div>` : ''}
+		`;
+	}
+
+	private bindCenterMarkControls(): void {
+		const box = this.container.querySelector<HTMLInputElement>('#insp-center-marks');
+		if (box) {
+			const { marked, targets } = this.getSelectedCenterMarks()!;
+			box.indeterminate = marked.length > 0 && marked.length < targets.length;
+			box.addEventListener('change', () => {
+				const marks = this.getSelectedCenterMarks();
+				// The sidebar is not drawn anew while one of its inputs has the focus.
+				box.blur();
+				if (marks) setCenterMarks(this.sketch, marks.targets, box.checked);
+			});
+		}
+		this.container
+			.querySelector('#insp-turn-marks')
+			?.addEventListener('click', () => this.interaction?.setTool('turn_marks'));
+		this.container.querySelector('#insp-upright-marks')?.addEventListener('click', () => {
+			const marks = this.getSelectedCenterMarks();
+			if (marks) turnCenterMarks(this.sketch, marks.turned);
+		});
 	}
 
 	private createInspectorContext(inspectedId?: string): InspectorContext {
@@ -312,6 +426,7 @@ export class Sidebar {
 				this.render();
 				this.interaction?.render();
 			},
+			setTool: tool => this.interaction?.setTool(tool),
 			withoutSidebarRender: fn => {
 				this.suppressRender = true;
 				try {
@@ -657,6 +772,16 @@ export class Sidebar {
 			this.isPrimitivesExpanded = !this.isPrimitivesExpanded;
 			this.render();
 		});
+
+		const centerline = this.container.querySelector<HTMLInputElement>('#insp-centerline');
+		centerline?.addEventListener('change', () => {
+			const axis = this.getSelectedCenterline();
+			// The sidebar is not drawn anew while one of its inputs has the focus.
+			centerline.blur();
+			if (axis) setCenterline(this.sketch, axis.pair, centerline.checked);
+		});
+
+		this.bindCenterMarkControls();
 
 		// Clear multi-selection button
 		this.container.querySelector<HTMLButtonElement>('#btn-clear-selection')?.addEventListener('click', e => {

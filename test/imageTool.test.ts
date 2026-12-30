@@ -5,6 +5,7 @@ import { CanvasInteraction } from '../src/canvas/interaction';
 import { ImageTool } from '../src/canvas/tools/modify/image';
 import type { ToolMouseEvent } from '../src/canvas/tools/types';
 import { Viewport } from '../src/canvas/viewport';
+import { calibrateImage, fromImagePlace, toImagePlace, type SketchImage } from '../src/model/image';
 import { SketchDocument } from '../src/model/sketch';
 
 it('selects a background image on click and selects geometry on a box drag starting over it', () => {
@@ -228,4 +229,115 @@ it('enables Convert to Primitives only when the image has a local file reference
 	tool.imageId = linked.id;
 	const linkedHtml = tool.sidebarPanel!.render();
 	assert.match(linkedHtml, /\bimage-convert"\s*>/);
+});
+
+const picture = {
+	fileName: 'plan.png',
+	objectUrl: 'blob:plan',
+	x: 10,
+	y: 20,
+	width: 80,
+	height: 40,
+	naturalWidth: 800,
+	naturalHeight: 400,
+	pivotX: 100,
+	pivotY: 50,
+	angle: 30,
+	opacity: 0.5,
+};
+
+it('scales an image around the first of two places until they are the given distance apart', () => {
+	const image: SketchImage = { id: 'image', ...picture };
+	const [a, b] = [new Vec2(0, 10), new Vec2(30, 25)];
+	const places = [toImagePlace(image, a), toImagePlace(image, b)] as const;
+	assert.ok(fromImagePlace(image, places[1]).distanceTo(b) < 1e-9);
+	const scaled = { ...image, ...calibrateImage(image, places, 120)! };
+	assert.ok(fromImagePlace(scaled, places[0]).distanceTo(a) < 1e-9);
+	assert.ok(Math.abs(fromImagePlace(scaled, places[1]).distanceTo(a) - 120) < 1e-9);
+	assert.ok(Math.abs(scaled.width / scaled.height - 2) < 1e-9);
+	for (const wrong of [0, -5, Number.NaN, Infinity]) assert.equal(calibrateImage(image, places, wrong), null);
+	assert.equal(calibrateImage(image, [places[0], places[0]], 10), null);
+});
+
+function calibrating() {
+	const sketch = new SketchDocument();
+	const viewport = new Viewport(800, 600);
+	viewport.zoom = 4;
+	const { id } = sketch.addImage(picture);
+	const tool = new ImageTool(() => {});
+	let selected = false;
+	tool.activate({
+		sketch,
+		viewport,
+		setCursor() {},
+		requestRender() {},
+		setTool: () => (selected = true),
+	} as unknown as Parameters<typeof tool.activate>[0]);
+	tool.imageId = id;
+	tool['startCalibration']();
+	const eventAt = (x: number, y: number) => {
+		const world = new Vec2(x, y);
+		return { world, screen: viewport.worldToScreen(world) } as ToolMouseEvent;
+	};
+	const drag = (from: [number, number], to = from) => {
+		assert.equal(tool.onMouseDown(eventAt(...from)), true);
+		tool.onMouseMove(eventAt(...to));
+		tool.onMouseUp(eventAt(...to));
+	};
+	return {
+		sketch,
+		viewport,
+		tool,
+		drag,
+		image: () => sketch.images.get(id)!,
+		type: (text: string) => (tool['calibration']!.typed = text),
+		panel: () => tool.sidebarPanel!.render(),
+		isSelected: () => selected,
+	};
+}
+
+it('calibrates an image by two clicks and a distance, as one step to undo, and keeps it in place on the screen', () => {
+	const { sketch, viewport, tool, drag, image, type, panel } = calibrating();
+	const before = image();
+	assert.match(panel(), /image-apply" disabled/);
+	drag([0, 10]);
+	assert.match(panel(), /Click the second point/);
+	tool.commit();
+	assert.equal(image(), before);
+	drag([28, 10]);
+	// The second place is corrected, and a third click does nothing.
+	drag([28, 10], [30, 10]);
+	drag([15, 30]);
+	assert.match(panel(), /30 mm/);
+	assert.doesNotMatch(panel(), /image-apply" disabled/);
+
+	for (const wrong of ['', 'abc', '0']) {
+		type(wrong);
+		tool.commit();
+		assert.equal(image(), before);
+		assert.ok(tool.hasUnfinishedWork());
+	}
+
+	const corner = () => viewport.worldToScreen(fromImagePlace(image(), { x: 0.5, y: 0.5 }));
+	const seen = corner();
+	type('7,5');
+	tool.commit();
+	assert.ok(Math.abs(image().width - 20) < 1e-9 && Math.abs(image().height - 10) < 1e-9);
+	assert.ok(corner().distanceTo(seen) < 1e-6);
+	assert.ok(!tool.hasUnfinishedWork());
+	assert.match(panel(), /image-calibrate/);
+	sketch.undo();
+	assert.deepEqual(image(), before);
+});
+
+it('leaves the calibration on Escape, and the image only after that', () => {
+	const { tool, drag, image, panel, isSelected } = calibrating();
+	const before = image();
+	drag([0, 10]);
+	tool.cancel();
+	assert.equal(image(), before);
+	assert.match(panel(), /image-calibrate/);
+	assert.ok(!isSelected());
+	tool.cancel();
+	assert.ok(isSelected());
 });

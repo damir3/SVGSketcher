@@ -382,7 +382,7 @@ export interface AgentCommands {
 	status: { params: undefined; result: AgentStatus };
 	sketch: { params: SketchQuery; result: Report };
 	measure: { params: { targets: MeasureTarget[] }; result: Report };
-	/** Points and ends closer than near should perhaps meet. In millimeters; it goes by the size of the drawing when left out. */
+	/** Points and ends closer than near should perhaps meet. In millimeters; it goes by the size of the drawing, its shortest curve and its smallest dimension when left out. */
 	check: { params: { near?: number }; result: Report };
 	describeCommands: { params: undefined; result: Report };
 	edit: { params: SketchEdit; result: Report & { picture?: Screenshot } };

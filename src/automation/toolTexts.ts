@@ -55,7 +55,7 @@ export const fieldTexts = {
 	curve: 'The name or the ID of a curve or a point.',
 	place: 'A place, [x, y].',
 	region: 'The closed area around this place. Only on its own.',
-	near: 'How far apart, in mm, two things may be that should perhaps meet. It goes by the size of the drawing when left out, up to 1.',
+	near: 'How far apart, in mm, two things may be that should perhaps meet. It goes by the size of the drawing, its shortest curve and its smallest dimension when left out, up to 1.',
 	expectedVersion:
 		'The version from get_sketch, get_status or the last edit. If the sketch has changed since, the edit is refused.',
 	label: 'What the edit does, in a few words, for the user: "Add mounting holes".',

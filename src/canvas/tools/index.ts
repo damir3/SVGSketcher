@@ -33,7 +33,7 @@ import {
 	CircularPatternTool,
 	RectangularPatternTool,
 } from './modify';
-import { DimensionTool, ConstraintTool } from './constraints';
+import { DimensionTool, ConstraintTool, LeaderTool, TurnMarksTool } from './constraints';
 import { SelectTool, PanTool } from './selection';
 
 export function createToolMap(onReplaceImage?: (id: string, byLink: boolean) => void): Map<ToolType, ITool> {
@@ -67,6 +67,8 @@ export function createToolMap(onReplaceImage?: (id: string, byLink: boolean) => 
 
 		// Constraints
 		['dimension', new DimensionTool()],
+		['leader', new LeaderTool()],
+		['turn_marks', new TurnMarksTool()],
 
 		// Selection & Pan
 		['select', new SelectTool()],

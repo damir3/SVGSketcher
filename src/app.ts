@@ -18,7 +18,9 @@ import { REFUSAL_TOAST_MS } from './ui/toast';
 import { DimensionModal } from './ui/modal';
 import { DeleteConstraintDialog, type ConfirmConstraintDelete } from './ui/delete-constraint-dialog';
 import { ParametersPopup } from './ui/parameters-popup';
+import { CheckPanel } from './ui/check-panel';
 import { SettingsDialog } from './ui/settings-dialog';
+import { arrangeForUser, hasLabel } from './ui/arrangeDimensions';
 import { bindHeaderMenus, headerMenus } from './ui/headerMenus';
 import { LinkDialog } from './ui/link-dialog';
 import { DxfExportDialog } from './ui/dxf-export-dialog';
@@ -30,7 +32,7 @@ import { setToolIconProvider } from './ui/panels/tools/iconProvider';
 import { preloadFonts, setOnFontLoaded } from './canvas/fonts';
 import { initializeGeometryKernel } from './kernel/browser';
 import { cycleTheme, getNextTheme, initTheme, onThemeChange } from './theme/themeController';
-import { initPreferences } from './settings/preferences';
+import { initPreferences, isAnnotationEnabled } from './settings/preferences';
 
 const PIXELS_PER_INCH = 96;
 const PIXELS_PER_MILLIMETER = PIXELS_PER_INCH / 25.4;
@@ -75,6 +77,11 @@ export interface SketcherOptions {
 	onGridVisibilityChange?: (visible: boolean) => void;
 	/** Adds the Project tool, which picks geometry of the host document. */
 	projectionHost?: ProjectionHost;
+	/**
+	 * Whether the annotations of a drawing, such as leaders and center marks, are on until the user chooses in Settings.
+	 * Defaults to true. Sketches for a 3D model seldom need them.
+	 */
+	annotations?: boolean;
 	/** Shown at the end of the header. */
 	version?: string;
 	/** Lets an agent work in the sketch. Embedded editors leave it out. */
@@ -157,7 +164,10 @@ function initApp(options: SketcherOptions): void {
 			</main>
 
 			<!-- RIGHT SIDEBAR -->
-			<aside class="cad-sidebar" id="sidebar" aria-label="Inspector"></aside>
+			<aside class="cad-sidebar" aria-label="Inspector">
+				<section class="check-panel" id="check-panel" aria-labelledby="check-title" hidden></section>
+				<div class="sidebar-inspector" id="sidebar"></div>
+			</aside>
 		</div>
 
 		<!-- BOTTOM STATUS BAR -->
@@ -224,6 +234,7 @@ function initApp(options: SketcherOptions): void {
 	const btnRegionsHeader = document.getElementById('btn-regions-header') as HTMLButtonElement;
 	const btnConstraintBadgesHeader = document.getElementById('btn-constraint-badges-header') as HTMLButtonElement;
 	const btnDimensionsHeader = document.getElementById('btn-dimensions-header') as HTMLButtonElement;
+	const btnArrange = document.getElementById('btn-arrange-dimensions') as HTMLButtonElement;
 	const btnConstructionHeader = document.getElementById('btn-construction-header') as HTMLButtonElement;
 	const btnConstructionMenu = document.querySelector<HTMLButtonElement>('#btn-construction-menu')!;
 	const constructionMenu = document.querySelector<HTMLElement>('#construction-menu')!;
@@ -281,7 +292,11 @@ function initApp(options: SketcherOptions): void {
 		paramModal.toggle();
 	});
 
-	const settingsDialog = new SettingsDialog();
+	const settingsDialog = new SettingsDialog(() => {
+		if (interaction.activeTool === 'leader' && !isAnnotationEnabled('leader')) interaction.setTool('select');
+		toolbar.updateAnnotations();
+		sidebar.render();
+	});
 	for (const id of ['btn-settings', 'btn-settings-header']) {
 		document.getElementById(id)!.addEventListener('click', () => settingsDialog.open());
 	}
@@ -363,6 +378,16 @@ function initApp(options: SketcherOptions): void {
 		btnRedo.title = btnRedo.disabled ? 'Nothing to redo.' : '';
 	}
 
+	function updateArrangeButton(): void {
+		const hidden = btnDimensionsHeader.getAttribute('aria-checked') === 'false';
+		btnArrange.disabled = hidden || ![...sketch.constraints.values()].some(hasLabel);
+		btnArrange.title = !btnArrange.disabled
+			? 'Find clear places for the selected dimensions, or for all'
+			: hidden
+				? 'Dimensions are hidden. Show them in the View menu.'
+				: 'There are no dimensions.';
+	}
+
 	function updateDofStatus(): void {
 		const res = sketch.lastSolverResult;
 		const dof = res ? res.degreesOfFreedom : 0;
@@ -394,6 +419,7 @@ function initApp(options: SketcherOptions): void {
 		interaction.render();
 	});
 	updateDofStatus();
+	updateArrangeButton();
 
 	sketch.onChange(() => {
 		solverTime.textContent = `${sketch.lastSolveTimeMs.toFixed(2)} ms`;
@@ -401,6 +427,7 @@ function initApp(options: SketcherOptions): void {
 		else renderer.render(sketch, viewport);
 		zoomLevel.textContent = `${Math.round(viewport.zoom * 100)}%`;
 		updateUndoRedoButtons();
+		updateArrangeButton();
 		updateDofStatus();
 	});
 
@@ -482,6 +509,7 @@ function initApp(options: SketcherOptions): void {
 			const visible = btn.getAttribute('aria-checked') !== 'true';
 			btn.setAttribute('aria-checked', String(visible));
 			setVisible(visible);
+			updateArrangeButton();
 		});
 	}
 
@@ -616,6 +644,22 @@ function initApp(options: SketcherOptions): void {
 	const exportLayers = exportForm.querySelectorAll<HTMLInputElement>('[name="layers"]');
 	let loadRequest = 0;
 	const revision = new SketchRevision(sketch);
+	const checkPanel = new CheckPanel(document.getElementById('check-panel')!, {
+		sketch,
+		revision,
+		isBusy: () => interaction.hasUnfinishedWork(),
+		show: problem => interaction.reveal(problem.entities, problem),
+	});
+	btnArrange.addEventListener('click', () => {
+		if (interaction.hasUnfinishedWork()) interaction.setTool('select');
+		const message = arrangeForUser(sketch, viewport);
+		interaction.sketchChangedOutside();
+		showToast(message);
+	});
+	document.getElementById('btn-check-sketch')!.addEventListener('click', () => {
+		if (interaction.hasUnfinishedWork()) interaction.setTool('select');
+		checkPanel.open();
+	});
 	/** The file that Save writes to. An opened file is not one: it may hold what the sketch does not. */
 	let savedFile: FileSystemFileHandle | undefined;
 	/** The sketch is that of a file now, or a new one. */
@@ -1073,7 +1117,7 @@ export async function startSketcher(options: SketcherOptions = {}): Promise<void
 	preloadFonts();
 	// Apply the saved theme before rendering the canvas.
 	initTheme();
-	initPreferences();
+	initPreferences({ annotations: options.annotations });
 	try {
 		await initializeGeometryKernel();
 	} catch (error) {

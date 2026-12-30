@@ -13,6 +13,8 @@ export interface FindHoverTargetOptions {
 	allowSplineHandles?: boolean;
 	allowAxes?: boolean;
 	allowOrigin?: boolean;
+	/** False finds what lies under dimensions, badges and center marks. */
+	allowConstraints?: boolean;
 	maxProximityDist?: number;
 	pointRadius?: number;
 	/** Include geometry projected from the host, except the support face. */
@@ -52,6 +54,7 @@ export function findHoverTarget(
 	const allowSplineHandles = options.allowSplineHandles ?? false;
 	const allowAxes = options.allowAxes ?? true;
 	const allowOrigin = options.allowOrigin ?? true;
+	const allowConstraints = options.allowConstraints ?? true;
 	const pointRadius = options.pointRadius ?? POINT_DISTANCE_PX;
 	const maxProximityDist = options.maxProximityDist ?? LINE_DISTANCE_PX;
 
@@ -67,7 +70,7 @@ export function findHoverTarget(
 			if (allowAxes && (id === 'axis_x' || id === 'axis_y') && type === 'line') {
 				return { type: 'line', id };
 			}
-			if (type === 'constraint' && id && ctx.sketch.constraints.has(id)) {
+			if (allowConstraints && type === 'constraint' && id && ctx.sketch.constraints.has(id)) {
 				const c = ctx.sketch.constraints.get(id);
 				if (c && !c.isInternalConstraint?.(ctx.sketch)) {
 					return { type: 'constraint', id };
@@ -77,7 +80,7 @@ export function findHoverTarget(
 	}
 
 	// 2. Proximity check on constraint badges in SVG DOM
-	const badgeId = findBadgeAt(ctx.svg, ctx.sketch, screen, 3);
+	const badgeId = allowConstraints ? findBadgeAt(ctx.svg, ctx.sketch, screen, 3) : null;
 	if (badgeId) return { type: 'constraint', id: badgeId };
 
 	// 3. Point priority
@@ -94,7 +97,7 @@ export function findHoverTarget(
 	let bestDist = maxProximityDist;
 	let bestTarget: HoverTarget | null = null;
 
-	const c = ctx.findConstraintNear?.(screen);
+	const c = allowConstraints ? ctx.findConstraintNear?.(screen) : null;
 	const line = ctx.findLineNear(screen);
 	const validLine =
 		line && (allowSplineHandles || (!line.isSplineHandle && !ctx.sketch.isSplineHandleLine(line.id))) ? line : null;

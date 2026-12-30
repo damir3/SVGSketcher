@@ -56,6 +56,7 @@ import {
 	renderTransformedObjects as renderTransformedPreviewObjects,
 	renderTransformPreview as renderTransformPreviewElements,
 } from './modifyPreviews';
+import type { RegionPick } from './regionPick';
 import { COLORS, DASH_ARRAY, REGION_STYLE, STROKE_WIDTH, SVG_EXPORT_STYLE } from './styles';
 import { resolveCanvasColorVariables } from '../theme/themes';
 
@@ -94,6 +95,8 @@ export class SVGRenderer {
 	externalReferenceVertices: readonly SketchPoint[] = [];
 	private cachedRegions: SketchRegion[] = [];
 	private regionGeometryKey: string | null = null;
+	private regionsVisible = true;
+	regionPick?: RegionPick;
 	private gridRenderKey: string | null = null;
 	private cachedViewport: Viewport | null = null;
 	deferRegionSolve = false;
@@ -267,6 +270,7 @@ export class SVGRenderer {
 				this.cachedRegions = findCurveRegions(curves);
 				this.regionGeometryKey = geometryKey;
 				this.onRegionSolve?.(performance.now() - start);
+				this.regionPick?.follow(this.cachedRegions);
 			}
 		}
 		this.cachedViewport = viewport;
@@ -283,7 +287,14 @@ export class SVGRenderer {
 		this.gridVisible = visible;
 	}
 
+	/** The regions on the screen, which can be clicked. */
+	getVisibleRegions(): readonly SketchRegion[] {
+		return this.regionsVisible ? this.cachedRegions : [];
+	}
+
 	setRegionsVisible(visible: boolean): void {
+		this.regionsVisible = visible;
+		if (!visible) this.regionPick?.clear();
 		this.regionGroup.style.display = visible ? '' : 'none';
 		this.regionHoverGroup.style.display = visible ? '' : 'none';
 	}
@@ -310,6 +321,7 @@ export class SVGRenderer {
 		this.regionHoverGroup.innerHTML = '';
 		for (const [index, region] of this.cachedRegions.entries()) {
 			const hovered = hoveredRegions[index] ?? false;
+			const picked = region === this.regionPick?.region;
 			const d = [region.points, ...region.holes]
 				.map(
 					ring =>
@@ -324,20 +336,20 @@ export class SVGRenderer {
 			createSvgPath(
 				d,
 				{
-					fill: hovered ? REGION_STYLE.hoverFill : REGION_STYLE.fill,
-					'fill-opacity': hovered ? REGION_STYLE.hoverFillOpacity : REGION_STYLE.fillOpacity,
+					fill: hovered || picked ? REGION_STYLE.hoverFill : REGION_STYLE.fill,
+					'fill-opacity': hovered || picked ? REGION_STYLE.hoverFillOpacity : REGION_STYLE.fillOpacity,
 					stroke: 'none',
 					'fill-rule': 'evenodd',
 				},
 				this.regionGroup
 			);
-			if (hovered)
+			if (hovered || picked)
 				createSvgPath(
 					d,
 					{
 						fill: 'none',
-						stroke: REGION_STYLE.stroke,
-						'stroke-width': STROKE_WIDTH.normal,
+						stroke: picked ? REGION_STYLE.pickedStroke : REGION_STYLE.stroke,
+						'stroke-width': picked ? STROKE_WIDTH.selected : STROKE_WIDTH.normal,
 						'stroke-linejoin': 'round',
 					},
 					this.regionHoverGroup

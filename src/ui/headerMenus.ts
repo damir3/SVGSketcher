@@ -50,6 +50,10 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent 
 		menu('Edit', [
 			[item('undo', 'Undo', ICONS.undo, 'Z'), item('redo', 'Redo', ICONS.redo, 'Z', 'shift')],
 			[item('edit-parameters', 'Parameters…', ICONS.parameters, 'P')],
+			[
+				item('arrange-dimensions', 'Arrange Dimensions', ICONS.arrangeDimensions),
+				item('check-sketch', 'Check Sketch', ICONS.check),
+			],
 		]),
 		menu('View', [
 			[item('fit-view', 'Fit to View', ICONS.fitView, 'Z', 'none')],

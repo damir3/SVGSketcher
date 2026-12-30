@@ -5,14 +5,21 @@ import type { ITool, SnapResult, ToolType } from '../types';
 import type { SketchDocument } from '../../../model/sketch';
 import type { SketchSnapshot } from '../../../model/history';
 import type { Viewport } from '../../viewport';
+import type { RegionPick } from '../../regionPick';
 import type { SVGRenderer } from '../../renderer';
+import { getSelectionCount } from '../../../model/selection';
 import type { ISketchPrimitive, SketchLine } from '../../../model/types';
-import { DistanceConstraint, RadiusConstraint, RectangularPatternConstraint } from '../../../solver/constraints';
+import {
+	DistanceConstraint,
+	LeaderConstraint,
+	RadiusConstraint,
+	RectangularPatternConstraint,
+} from '../../../solver/constraints';
 import { DimensionTool } from '../constraints/dimension';
 import { AABB, curveContainedInAABB, curvesIntersectAABB } from '../../../math/aabb';
 import type { GeoCurve } from '../../../math/intersection';
 import { Vec2 } from '../../../math/vector';
-import { LABEL_DISTANCE_PX, POINT_MARKER_DISTANCE_PX } from '../../distances';
+import { LABEL_DISTANCE_PX, POINT_DISTANCE_PX, POINT_MARKER_DISTANCE_PX } from '../../distances';
 import { hitGizmoHandle } from '../../modifyPreviews';
 import {
 	findArcNear,
@@ -33,6 +40,7 @@ export interface SelectInteractionHost {
 	activeTool: ToolType;
 	activeToolInstance: ITool | null;
 	selectedImageId: string | null;
+	regionPick?: RegionPick;
 	lastMouseScreen: Vec2;
 	onEditDimension?: (constraint: any, screenPos: Vec2) => void;
 	isDraggingPoint: boolean;
@@ -211,6 +219,11 @@ export class SelectTool extends BaseTool {
 			if (!onEditDimension) return false;
 			sketch.selectEntity(constraint.id, 'constraint', false);
 			host.render();
+			if (constraint instanceof LeaderConstraint) {
+				host.sidebar?.render();
+				host.sidebar?.container?.querySelector(`#insp-leader-text-${constraint.id}`)?.focus();
+				return true;
+			}
 			onEditDimension(constraint, clientPos);
 			return true;
 		};
@@ -426,6 +439,16 @@ export class SelectTool extends BaseTool {
 						id = fallback.id;
 						type = fallback.type;
 					}
+				}
+			}
+
+			// The hit area of a point reaches farther than its highlight: what is highlighted there is what a click takes.
+			const point = type === 'point' && !nearPoint && id ? host.sketch.getPoint(id) : undefined;
+			if (point && host.viewport.worldToScreen(point).distanceTo(screen) > POINT_DISTANCE_PX) {
+				const near = findSelectableEntityNear(host.sketch, host.viewport, screen, host.activeTool);
+				if (near && near.type !== 'text' && (near.type === 'constraint' || host.sketch.hasOwnPrimitive(near.id))) {
+					id = near.id;
+					type = near.type;
 				}
 			}
 
@@ -690,9 +713,12 @@ export class SelectTool extends BaseTool {
 
 			if (startScreen && endScreen && startScreen.distanceTo(endScreen) > 4) {
 				if (host.activeTool === 'image') host.setTool('select');
+				host.regionPick?.clear();
 				host.finishBoxSelection(startScreen, endScreen, isShift);
 			} else if (imageId && imageId !== host.selectedImageId) {
 				host.selectImage(imageId);
+			} else if (e && host.renderer && host.activeTool === 'select' && !isShift && !getSelectionCount(host.sketch)) {
+				host.regionPick?.pick(host.viewport.screenToWorld(endScreen!), host.renderer.getVisibleRegions());
 			}
 			host.render();
 		}

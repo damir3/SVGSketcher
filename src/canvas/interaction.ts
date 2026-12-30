@@ -4,7 +4,8 @@ import { DEFAULT_ZOOM } from '../constants';
 import type { Viewport } from './viewport';
 import type { SVGRenderer } from './renderer';
 import { AABB, getCurveBoundingBoxes } from '../math/aabb';
-import { ORIGIN, Vec2 } from '../math/vector';
+import { ORIGIN, Vec2, type XY } from '../math/vector';
+import { getSelectionCount, type SelectableEntityType } from '../model/selection';
 import type {
 	DistanceConstraint,
 	RadiusConstraint,
@@ -15,7 +16,9 @@ import type {
 import type { IConstraint } from '../solver/types';
 import { SketchArc, SketchCircle, SketchLine, type ISketchPrimitive } from '../model/types';
 import { isRoundCurveLineType, type AuxiliaryLineType, type EditableLineType } from '../model/lineTypes';
+import { isAnnotationEnabled } from '../settings/preferences';
 import { showToast } from '../ui/toast';
+import { RegionPick } from './regionPick';
 import { renderAlignment } from './snapPreview';
 import { HighlightManager } from './highlightManager';
 import {
@@ -165,6 +168,8 @@ export class CanvasInteraction implements SelectInteractionHost {
 	private isSnapModifierPressed = false;
 	lastMouseScreen: Vec2 = ORIGIN;
 	private regionHoverPoint: Vec2 | null = null;
+	/** The closed region that the inspector tells about while nothing is selected. */
+	readonly regionPick = new RegionPick();
 	snapReferences?: SnapReferences;
 
 	private isSnapModifier(e: MouseEvent | KeyboardEvent): boolean {
@@ -394,12 +399,15 @@ export class CanvasInteraction implements SelectInteractionHost {
 		this.sketch = sketch;
 		this.viewport = viewport;
 		this.renderer = renderer;
+		renderer.regionPick = this.regionPick;
+		this.regionPick.onChange = () => this.sidebar?.render();
 		this.highlightManager = new HighlightManager(this.svg, () => this.createToolContext());
 		this.tools = createToolMap((id, byLink) => this.onReplaceImage?.(id, byLink));
 
 		this.bindEvents();
 		this.sketch.onChange(() => {
 			this.updateConstructionState();
+			if (getSelectionCount(this.sketch)) this.regionPick.clear();
 		});
 		this.setTool(this.activeTool);
 	}
@@ -428,6 +436,7 @@ export class CanvasInteraction implements SelectInteractionHost {
 	setTool(tool: ToolType): void {
 		if (this.isSettingTool) return;
 		if (tool === 'project' && !this.projectTool.host) return;
+		if (tool === 'leader' && !isAnnotationEnabled('leader')) return;
 		if (tool === 'distance') {
 			const { circleIds, arcIds, pointIds, lineIds } = this.sketch.selection;
 			const radialIds = [...circleIds, ...arcIds];
@@ -585,6 +594,7 @@ export class CanvasInteraction implements SelectInteractionHost {
 	cancelDrawing(): void {
 		this.activeToolInstance?.cancel?.();
 		this.highlightManager.clear();
+		this.regionPick.clear();
 		SelectTool.resetDragState(this);
 	}
 
@@ -641,6 +651,23 @@ export class CanvasInteraction implements SelectInteractionHost {
 		}
 
 		this.animateViewportTo(target.panX, target.panY, target.zoom);
+	}
+
+	/** Selects things and brings them into view, or the place given for them, or the whole sketch. */
+	reveal(
+		entities: { id: string; type: SelectableEntityType }[],
+		{ at, gap, inWhole }: { at?: XY; gap?: number; inWhole?: boolean } = {}
+	): void {
+		this.setTool('select');
+		this.sketch.selectEntities(entities);
+		this.render();
+		const all = this.getFitBounds();
+		const whole = all && this.viewport.getTargetFit(all);
+		const bounds = at ? new AABB(at) : this.sketch.getSelectionBoundingBox();
+		const target = inWhole
+			? whole
+			: bounds && this.viewport.getTargetReveal(bounds, gap, whole ? 4 * whole.zoom : undefined);
+		if (target) this.animateViewportTo(target.panX, target.panY, target.zoom, 400);
 	}
 
 	private getFitBounds(): AABB | null {

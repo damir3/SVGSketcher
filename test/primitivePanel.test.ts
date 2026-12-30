@@ -65,6 +65,58 @@ describe('PrimitivePanel Integration', () => {
 		assert.ok(html.includes('<strong>-17.25 mm</strong>'));
 	});
 
+	it('Center Mark is a checkbox of round curves', () => {
+		const doc = new SketchDocument();
+		const at = (x: number, y: number) => doc.addPoint({ x, y }).id;
+		const round = [
+			doc.addCircle(at(0, 0), 5),
+			doc.addArc(at(20, 0), at(25, 0), at(20, 5), 5),
+			doc.addEllipse(at(40, 0), at(46, 0), at(40, 3)),
+			doc.addEllipticalArc(at(60, 0), at(66, 0), at(60, 3), at(66, 0), at(54, 0)),
+		];
+		const ctx: any = { sketch: doc, renderConstraintsSublist: () => '', requestRender: () => {} };
+		for (const curve of round) {
+			const box = () => /<input type="checkbox" id="insp-center-mark"([^>]*)>/.exec(curve.sidebarPanel.render(ctx));
+			assert.ok(box() && !box()![1].includes('checked'), curve.type);
+			let change = () => {};
+			let focused = true;
+			const input = {
+				checked: true,
+				blur: () => (focused = false),
+				addEventListener: (_: string, listener: () => void) => (change = listener),
+			};
+			const container: any = { querySelector: (s: string) => (s === '#insp-center-mark' ? input : null) };
+			curve.sidebarPanel.bindEvents(container, ctx);
+			change();
+			assert.ok(!focused, 'The sidebar is drawn anew only without the focus');
+			assert.ok(doc.hasCenterMark(curve.id));
+			assert.ok(box()![1].includes('checked'));
+			input.checked = false;
+			change();
+			assert.ok(!doc.hasCenterMark(curve.id));
+		}
+		const line = doc.addLine(at(0, 50), at(10, 50));
+		assert.ok(!line.sidebarPanel.render(ctx).includes('insp-center-mark'));
+	});
+
+	it('Center Mark is a checkbox of points that are not a part of something', () => {
+		const doc = new SketchDocument();
+		const ctx: any = { sketch: doc, renderConstraintsSublist: () => '', requestRender: () => {} };
+		const offered = (id: string) => doc.points.get(id)!.sidebarPanel.render(ctx).includes('insp-center-mark');
+		const [alone, center, end, other] = [0, 20, 40, 60].map(x => doc.addPoint({ x, y: 10 }).id);
+		doc.addCircle(center, 5);
+		assert.ok(offered(alone));
+		assert.ok(!offered(center));
+		doc.setCenterMark(alone, true);
+		doc.addLine(end, other);
+		assert.ok(!offered(end));
+		// It is there to be taken away, whatever the point has become a part of.
+		doc.addLine(alone, other);
+		assert.ok(offered(alone));
+		doc.setCenterMark(alone, false);
+		assert.ok(!offered(alone));
+	});
+
 	it('PrimitivePanel evaluates formulas inline without storing expressions', () => {
 		const doc = new SketchDocument();
 		doc.addParameter('span', '120');

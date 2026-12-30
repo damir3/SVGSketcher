@@ -71,3 +71,38 @@ test('a click on a badge under the hit area of a point selects the constraint, a
 	assert.deepEqual([...sketch.selection.pointIds], [a.id]);
 	assert.equal(sketch.selection.constraintIds.size, 0);
 });
+
+test('a click on a small circle selects it, though the hit area of its center reaches there', () => {
+	const sketch = new SketchDocument();
+	const viewport = new Viewport(800, 600);
+	const center = sketch.addPoint(viewport.screenToWorld({ x: 200, y: 200 }));
+	const alone = sketch.addPoint(viewport.screenToWorld({ x: 300, y: 200 }));
+	const circle = sketch.addCircle(center.id, 12 / viewport.zoom);
+	const interaction: CanvasInteraction = Object.assign(Object.create(CanvasInteraction.prototype), {
+		sketch,
+		viewport,
+		activeTool: 'select',
+		lastClickPos: new Vec2(),
+		svg: {
+			style: {},
+			getBoundingClientRect: () => ({ left: 0, top: 0 }),
+			classList: { add() {}, remove() {} },
+			querySelectorAll: () => [],
+		},
+		renderer: { clearPreviews() {} },
+		highlightManager: { clear() {}, update() {} },
+		render() {},
+	});
+	const press = (clientX: number, pointId: string) => {
+		const pointEl = { getAttribute: (name: string) => (name === 'data-id' ? pointId : 'point') };
+		const target = { closest: (selector: string) => (selector === '[data-id]' ? pointEl : null) };
+		const e = { clientX, clientY: 200, button: 0, target } as unknown as MouseEvent;
+		Object.assign(interaction, { lastClickTime: Infinity });
+		interaction['handleMouseDown'](e);
+		interaction['handleMouseUp'](e);
+		return [[...sketch.selection.pointIds], [...sketch.selection.circleIds]];
+	};
+	assert.deepEqual(press(212, center.id), [[], [circle.id]]);
+	assert.deepEqual(press(205, center.id), [[center.id], []]);
+	assert.deepEqual(press(312, alone.id), [[alone.id], []], 'With nothing else there, the point is easy to hit');
+});

@@ -14,6 +14,9 @@ export interface ConstraintFieldConfig {
 	label: string;
 	unit?: string;
 	type?: 'number' | 'text';
+	/** Room for words rather than a number. */
+	wide?: boolean;
+	placeholder?: string;
 	min?: number;
 	max?: number;
 	step?: number;

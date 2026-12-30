@@ -4,6 +4,7 @@ import {
 	renderInlineValueControl,
 	type InlineValueControlOptions,
 } from '../inspector/inlineValueControl';
+import { isAnnotationEnabled } from '../../../settings/preferences';
 import { captionParts, setDimensionCaption } from '../../../model/dimensionCaption';
 import type { InspectorContext, ISidebarPanel } from '../inspector/types';
 import type { BaseConstraint } from '../../../solver/constraints/base';
@@ -41,7 +42,6 @@ const CONSTRAINT_ICON_NAMES: Partial<Record<ConstraintType, string>> = {
 	circular_pattern: 'circular_pattern',
 	rectangular_pattern: 'rectangular_pattern',
 	offset: 'offsetOneSide',
-	leader: 'dimension',
 	center_mark: 'centerline',
 };
 
@@ -56,15 +56,19 @@ export class ConstraintPanel implements ISidebarPanel {
 		}
 	}
 
-	/** What a dimension says around its value, once it says anything. */
+	/** What a dimension says around its value. */
 	private captionFields(): ConstraintFieldConfig[] {
-		const { constraint } = this.options;
-		if (!constraint.caption) return [];
+		const { constraint, dimension } = this.options;
+		// What is written can be changed even with dimension text off in Settings.
+		if (!constraint.caption && !(dimension && isAnnotationEnabled('dimensionText'))) return [];
 		const labels = { before: 'Before', after: 'After', below: 'Below' };
+		const placeholders = { before: 'e.g. 2×', after: 'e.g. H7', below: 'Second line' };
 		return captionParts.map(part => ({
 			id: `insp-caption-${part}-${constraint.id}`,
 			label: labels[part],
 			type: 'text',
+			wide: true,
+			placeholder: placeholders[part],
 			getValue: () => constraint.caption?.[part] ?? '',
 			onChange: (value, { sketch }) => setDimensionCaption(sketch, constraint, { [part]: String(value) }),
 		}));
@@ -108,7 +112,7 @@ export class ConstraintPanel implements ISidebarPanel {
 			<div class="pattern-param-row">
 				<label class="pattern-param-label" for="${f.id}">${f.label}</label>
 				<div class="pattern-input-suffix-wrapper">
-					<input type="${type}" id="${f.id}" value="${escapeHtml(String(val))}" ${minAttr} ${maxAttr} ${stepAttr} class="pattern-num-input" />
+					<input type="${type}" id="${f.id}" value="${escapeHtml(String(val))}" ${minAttr} ${maxAttr} ${stepAttr}${f.placeholder ? ` placeholder="${escapeHtml(f.placeholder)}"` : ''} class="pattern-num-input${f.wide ? ' pattern-text-input' : ''}" />
 					${f.unit ? `<span class="pattern-input-suffix">${f.unit}</span>` : ''}
 				</div>
 			</div>
@@ -296,7 +300,13 @@ export class ConstraintPanel implements ISidebarPanel {
 				if (!handler) return;
 				input.addEventListener(eventName, () => {
 					const val = f.type === 'number' || f.type === undefined ? parseFloat(input.value) : input.value;
-					handler(val, context);
+					if (!f.wide || !context.withoutSidebarRender) {
+						handler(val, context);
+						return;
+					}
+					// Drawing the panel anew here would lose the next field that Tab or a click goes to.
+					context.withoutSidebarRender(() => handler(val, context));
+					input.value = String(f.getValue(context));
 				});
 			};
 			bindFieldEvent('input', f.onInput);

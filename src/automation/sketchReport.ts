@@ -1,5 +1,5 @@
 import { AABB } from '../math/aabb';
-import { regionsContainingPoint, findSketchRegions, pointInRegion, type SketchRegion } from '../math/regions';
+import { findSketchRegions, pointInside, regionsContainingPoint, type SketchRegion } from '../math/regions';
 import { Vec2, type XY } from '../math/vector';
 import { labelPlace } from './dimensionLayout';
 import type { SketchImage } from '../model/image';
@@ -30,42 +30,12 @@ export const ownConstraints: ReadonlySet<string> = new Set([
 	'drag_point',
 ]);
 const maxRegions = 60;
-/** Heights at which to look for a point inside a region, as parts of its own height. */
-const scanLines = [0.5, 0.37, 0.63, 0.21, 0.79, 0.08, 0.92];
 
 export const round = (value: number, digits = 4) => {
 	const scale = 10 ** digits;
 	return Math.round(value * scale) / scale || 0;
 };
 export const place = ({ x, y }: XY): Coordinates => [round(x), round(y)];
-
-/** A point well inside a region, which its centroid need not be. */
-export function pointInside(region: SketchRegion): Vec2 | undefined {
-	const bounds = AABB.fromPoints(region.points);
-	if (!bounds) return;
-	let widest = 0;
-	let found: Vec2 | undefined;
-	for (const part of scanLines) {
-		const y = bounds.min.y + (bounds.max.y - bounds.min.y) * part;
-		const crossings = [region.points, ...region.holes]
-			.flatMap(ring =>
-				ring.flatMap((a, index) => {
-					const b = ring[(index + 1) % ring.length];
-					return a.y > y === b.y > y ? [] : [a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x)];
-				})
-			)
-			.sort((a, b) => a - b);
-		for (let index = 0; index + 1 < crossings.length; index += 2) {
-			const width = crossings[index + 1] - crossings[index];
-			const point = new Vec2((crossings[index] + crossings[index + 1]) / 2, y);
-			if (width <= widest || !pointInRegion(point, region)) continue;
-			widest = width;
-			found = point;
-		}
-		if (found && widest > (bounds.max.x - bounds.min.x) / 4) break;
-	}
-	return found;
-}
 
 export function regionsReport(sketch: SketchDocument): Report {
 	const regions = findSketchRegions(sketch);

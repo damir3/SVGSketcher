@@ -12,7 +12,7 @@ import {
 	type PrimitiveSnapCandidate,
 	type PrimitiveTransformRenderOptions,
 } from './base';
-import { PrimitivePanel, type IPrimitivePanel } from '../../ui/panels/primitives';
+import { createCenterMarkCheckbox, PrimitivePanel, type IPrimitivePanel } from '../../ui/panels/primitives';
 import { createSvgLine, createSvgPath, getArcSvgPath, getArcSweep } from '../../canvas/svg';
 import {
 	applyDrawingLineStyle,
@@ -256,6 +256,7 @@ export class SketchArc implements ISketchPrimitive {
 			},
 		],
 		pointLinks: [{ label: 'Center', getPointId: () => this.centerId }],
+		checkboxes: [createCenterMarkCheckbox(() => this.id)],
 		getConstraints: ctx => ctx.sketch.getConstraintsForEntity('arc', this.id),
 		constraintsLabel: 'this arc',
 		entityIds: () => [this.id],

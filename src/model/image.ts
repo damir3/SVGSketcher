@@ -1,5 +1,7 @@
 import { AABB } from '../math/aabb';
-import { ORIGIN, Vec2 } from '../math/vector';
+import { ORIGIN, Vec2, type XY } from '../math/vector';
+
+export const MIN_IMAGE_SIZE = 1e-6;
 
 export interface SketchImage {
 	id: string;
@@ -24,6 +26,32 @@ export function getImagePivotOffset(image: SketchImage): Vec2 {
 	const y = image.naturalHeight ? -((image.pivotY ?? 0) / image.naturalHeight) * image.height : 0;
 	const radians = ((image.angle % 360) * Math.PI) / 180;
 	return new Vec2(x, y).rotateAround(ORIGIN, radians);
+}
+
+const radiansOf = ({ angle }: SketchImage) => ((angle % 360) * Math.PI) / 180;
+
+/** A place on the image as parts of its width and height from the middle. It stays when the image is moved or scaled. */
+export function toImagePlace(image: SketchImage, world: XY): Vec2 {
+	const { x, y } = new Vec2().subVectors(world, image).rotateAround(ORIGIN, -radiansOf(image));
+	return new Vec2(x / image.width, y / image.height);
+}
+
+export function fromImagePlace(image: SketchImage, place: XY): Vec2 {
+	return new Vec2(place.x * image.width, place.y * image.height).rotateAround(ORIGIN, radiansOf(image)).add(image);
+}
+
+/** The size and position at which two places on the image are a distance apart. The first one stays where it is. */
+export function calibrateImage(
+	image: SketchImage,
+	[first, second]: readonly [XY, XY],
+	distance: number
+): Pick<SketchImage, 'x' | 'y' | 'width' | 'height'> | null {
+	const fixed = fromImagePlace(image, first);
+	const scale = distance / fixed.distanceTo(fromImagePlace(image, second));
+	const [width, height] = [image.width * scale, image.height * scale];
+	if (!(scale > 0) || !Number.isFinite(width + height) || Math.min(width, height) < MIN_IMAGE_SIZE) return null;
+	const { x, y } = fixed.clone().addScaledVector(new Vec2().subVectors(image, fixed), scale);
+	return { x, y, width, height };
 }
 
 export function getImageBounds(image: SketchImage): AABB {

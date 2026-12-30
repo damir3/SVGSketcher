@@ -6,7 +6,7 @@ import type { AABB } from '../math/aabb';
 
 export type ScreenBoundingBox = AABB;
 
-export type ToolPopupFieldType = 'dimension' | 'integer' | 'checkbox';
+export type ToolPopupFieldType = 'dimension' | 'integer' | 'checkbox' | 'text';
 
 export interface ToolPopupFieldConfig<TFieldId extends string = string> {
 	id: TFieldId;

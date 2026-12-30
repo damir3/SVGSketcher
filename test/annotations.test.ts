@@ -8,6 +8,7 @@ import { Vec2 } from '../src/math/vector';
 import { SketchDocument } from '../src/model/sketch';
 import { SketchRevision } from '../src/model/sketchRevision';
 import { LeaderConstraint } from '../src/solver/constraints';
+import { setAnnotationEnabled } from '../src/settings/preferences';
 
 function setup() {
 	const sketch = new SketchDocument();
@@ -195,6 +196,70 @@ describe('captions of dimensions', () => {
 			const { size: larger } = constraint.getFootprint!(sketch, view())!.label;
 			assert.ok(larger.x > size.x && larger.y > size.y, constraint.type);
 		}
+	});
+
+	it('are written in the inspector, each as a step to undo', () => {
+		const sketch = new SketchDocument();
+		const at = (x: number, y: number) => sketch.addPoint({ x, y }).id;
+		const [a, b] = [at(0, 0), at(50, 0)];
+		const line = sketch.addLine(a, b);
+		sketch.addDistanceConstraint(a, b, 50);
+		const id = [...sketch.constraints.values()].find(({ type }) => type === 'distance')!.id;
+		let isPanelKept = false;
+		const context: any = {
+			sketch,
+			renderPrimitivesSublist: () => '',
+			getIcon: () => '',
+			withoutSidebarRender: (change: () => void) => {
+				isPanelKept = true;
+				change();
+				isPanelKept = false;
+			},
+		};
+		const redrawn: boolean[] = [];
+		sketch.onChange(() => redrawn.push(!isPanelKept));
+		const constraint = () => sketch.constraints.get(id) as any;
+		const write = (part: string, value: string) => {
+			const listeners: Record<string, () => void> = {};
+			const input = { value, addEventListener: (name: string, listener: () => void) => (listeners[name] = listener) };
+			constraint().sidebarPanel.bindEvents(
+				{
+					querySelector: (s: string) => (s === `#insp-caption-${part}-${id}` ? input : null),
+					querySelectorAll: () => [],
+				},
+				context
+			);
+			redrawn.length = 0;
+			listeners.change();
+			assert.deepEqual(redrawn, [false], 'The panel stays, so that Tab gets to the next field');
+			return input.value;
+		};
+		const isOffered = () => constraint().sidebarPanel.render(context).includes(`insp-caption-before-${id}`);
+		assert.ok(isOffered());
+		sketch.updateDimensionalConstraint(id, '65');
+		write('before', 'H = ');
+		write('below', '<both> "sides"');
+		assert.deepEqual(constraint().caption, { before: 'H = ', below: '<both> "sides"' });
+		assert.equal(constraint().captioned('65'), 'H = 65');
+		assert.ok(constraint().sidebarPanel.render(context).includes('value="&lt;both&gt; &quot;sides&quot;"'));
+
+		setAnnotationEnabled('dimensionText', false);
+		try {
+			assert.ok(isOffered(), 'What is written can still be changed');
+			sketch.undo();
+			assert.deepEqual(constraint().caption, { before: 'H = ' });
+			sketch.undo();
+			assert.equal(constraint().caption, undefined);
+			assert.equal(constraint().targetDistance, 65);
+			assert.ok(!isOffered());
+		} finally {
+			setAnnotationEnabled('dimensionText', true);
+		}
+		assert.equal(write('after', '   '), '');
+		assert.equal(constraint().caption, undefined, 'Spaces alone say nothing');
+		sketch.addHorizontalConstraint(line.id);
+		const other = [...sketch.constraints.values()].find(({ type }) => type === 'horizontal') as any;
+		assert.ok(!other.sidebarPanel.render(context).includes('insp-caption'));
 	});
 
 	it('go with dimensions only', async () => {

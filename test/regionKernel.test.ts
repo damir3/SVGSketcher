@@ -25,12 +25,20 @@ function hydrate(value: unknown): unknown {
 function close(a: number, b: number, tolerance = 1e-7) {
 	assert.ok(Math.abs(a - b) <= tolerance + Math.abs(b) * 1e-10, `${a} != ${b}`);
 }
+/** The fixtures have the area within the points of a region, and not within its curves. */
+function areaByPoints({ points, holes }: SketchRegion) {
+	const within = (ring: Vec2[]) =>
+		Math.abs(ring.reduce((sum, point, index) => sum + point.cross(ring[(index + 1) % ring.length]), 0)) / 2;
+	return holes.reduce((rest, hole) => rest - within(hole), within(points));
+}
 function compare(actual: SketchRegion[], expected: SketchRegion[]) {
 	assert.equal(actual.length, expected.length, 'face count');
 	for (let i = 0; i < actual.length; i++) {
 		const a = actual[i],
 			b = expected[i];
-		close(a.area, b.area);
+		close(areaByPoints(a), b.area);
+		// Of a sliver between two curves, the few points along them leave out a good part.
+		assert.ok(Math.abs(a.area - b.area) < b.area * 0.01 + 1e-3, `${a.area} is near ${b.area}`);
 		assert.equal(a.holes.length, b.holes.length, 'hole count');
 		const aa = [a.points, ...a.holes],
 			bb = [b.points, ...b.holes];

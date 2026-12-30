@@ -80,6 +80,8 @@ export type ToolType =
 	| 'transform'
 	| 'image'
 	| 'project'
+	| 'leader'
+	| 'turn_marks'
 	| DrawingPrimitiveToolType
 	| ConstraintToolType;
 

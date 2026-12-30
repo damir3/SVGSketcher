@@ -1,11 +1,12 @@
 import { Vec2 } from '../../../math/vector';
-import { getImagePivotOffset, type SketchImage } from '../../../model/image';
+import { calibrateImage, getImagePivotOffset, MIN_IMAGE_SIZE, type SketchImage } from '../../../model/image';
 import { ImageTraceModal, type ImageTracePreview } from '../../../ui/image-trace-modal';
 import { getToolIcon } from '../../../ui/panels/tools/iconProvider';
 import { renderTracePreviewVisual } from '../../previewHelpers';
 import { getTransformGizmo, hitTransformGizmo, renderTransformGizmo } from '../../transformGizmo';
 import { BaseTool } from '../base';
 import type { ToolMouseEvent, ToolRenderContext } from '../types';
+import { ImageCalibration } from './imageCalibration';
 
 const FIELDS = [
 	{ key: 'x', label: 'Position X', unit: 'mm', title: 'Pivot X coordinate in the sketch' },
@@ -18,12 +19,17 @@ const FIELDS = [
 	{ key: 'opacity', label: 'Opacity', unit: '%' },
 ] as const;
 type ImageField = (typeof FIELDS)[number]['key'];
-const MIN_SIZE = 1e-6;
 
 type Drag =
 	| { type: 'move'; start: Vec2 }
 	| { type: 'rotate'; pivot: Vec2; lastAngle: number }
 	| { type: 'scale'; start: Vec2; direction: Vec2 };
+
+function calibrationHint({ count }: ImageCalibration): string {
+	if (count === 0) return 'Click a point on the image. Two points far apart give a more exact size.';
+	if (count === 1) return 'Click the second point, at a known distance from the first.';
+	return 'Type the real distance. To correct a point, zoom in and drag it.';
+}
 
 function transformAboutPivot(image: SketchImage, changes: Partial<Pick<SketchImage, 'width' | 'height' | 'angle'>>) {
 	const offsetBefore = getImagePivotOffset(image);
@@ -38,6 +44,7 @@ export class ImageTool extends BaseTool {
 	imageId: string | null = null;
 	private drag: Drag | null = null;
 	private draft: SketchImage | null = null;
+	private calibration: ImageCalibration | null = null;
 	private container?: HTMLElement;
 	private readonly replaceImage: (id: string, byLink: boolean) => void;
 	private traceModal?: ImageTraceModal;
@@ -61,7 +68,7 @@ export class ImageTool extends BaseTool {
 	}
 
 	override isBusy(): boolean {
-		return this.drag !== null;
+		return this.drag !== null || this.calibration !== null;
 	}
 
 	shouldExitOnUndo(sketch: { images: ReadonlyMap<string, unknown> }): boolean {
@@ -72,6 +79,7 @@ export class ImageTool extends BaseTool {
 		this.container?.querySelector<HTMLInputElement>('.image-tool-card input:focus')?.blur();
 		this.traceModal?.close();
 		this.tracePreview = null;
+		this.calibration = null;
 		this.drag = null;
 		this.draft = null;
 		this.container = undefined;
@@ -80,6 +88,10 @@ export class ImageTool extends BaseTool {
 	override cancel(): void {
 		if (this.traceModal?.openState) {
 			this.traceModal.close();
+			return;
+		}
+		if (this.calibration) {
+			this.endCalibration();
 			return;
 		}
 		this.ctx.setTool('select');
@@ -107,6 +119,10 @@ export class ImageTool extends BaseTool {
 	override renderPreview(ctx: ToolRenderContext): void {
 		const image = this.draft ?? this.image;
 		if (!image) return;
+		if (this.calibration) {
+			this.calibration.render(ctx, image);
+			return;
+		}
 		renderTransformGizmo(this.getGizmo(image), ctx.targetGroup);
 		if (this.tracePreview?.imageId === image.id && this.tracePreview.result && this.tracePreview.postprocess) {
 			renderTracePreviewVisual(
@@ -141,6 +157,11 @@ export class ImageTool extends BaseTool {
 	override onMouseDown(e: ToolMouseEvent): boolean {
 		const image = this.image;
 		if (!image) return false;
+		if (this.calibration) {
+			this.calibration.press(e, image, this.ctx.viewport.zoom);
+			this.updateCalibration();
+			return true;
+		}
 		const handle = hitTransformGizmo(e.screen, this.getGizmo(image));
 		if (!handle) return false;
 		if (handle.type === 'move') this.drag = { type: 'move', start: e.world };
@@ -156,6 +177,11 @@ export class ImageTool extends BaseTool {
 	override onMouseMove(e: ToolMouseEvent): void {
 		const image = this.image;
 		if (!image) return;
+		if (this.calibration) {
+			if (this.calibration.move(e, image)) this.updateCalibration();
+			this.ctx.setCursor(this.calibration.cursorAt(e, image, this.ctx.viewport.zoom));
+			return;
+		}
 		const { drag, draft } = this;
 		if (!drag || !draft) {
 			const handle = hitTransformGizmo(e.screen, this.getGizmo(image));
@@ -175,7 +201,7 @@ export class ImageTool extends BaseTool {
 			drag.lastAngle = angle;
 		} else {
 			const delta = new Vec2().subVectors(e.screen, drag.start).dot(drag.direction) / drag.direction.lengthSq();
-			const scale = Math.max(MIN_SIZE / Math.min(image.width, image.height), 1 + delta);
+			const scale = Math.max(MIN_IMAGE_SIZE / Math.min(image.width, image.height), 1 + delta);
 			Object.assign(draft, transformAboutPivot(image, { width: image.width * scale, height: image.height * scale }));
 		}
 		this.updateFields(draft);
@@ -183,12 +209,133 @@ export class ImageTool extends BaseTool {
 	}
 
 	override onMouseUp(e: ToolMouseEvent): void {
+		if (this.calibration) {
+			// Only now: the press on the canvas would take the focus away again.
+			if (this.calibration.release() && this.calibration.pair) this.focusDistance();
+			return;
+		}
 		if (!this.drag || !this.draft) return;
 		const { id, x, y, width, height, angle } = this.draft;
 		this.drag = null;
 		this.draft = null;
 		this.ctx.sketch.updateImage(id, { x, y, width, height, angle });
 		this.onMouseMove(e);
+	}
+
+	private startCalibration(): void {
+		if (!this.image) return;
+		this.calibration = new ImageCalibration();
+		this.redrawPanel();
+		this.ctx.requestRender();
+	}
+
+	private endCalibration(): void {
+		this.calibration = null;
+		this.ctx.setCursor(this.defaultCursor);
+		this.redrawPanel();
+		this.ctx.requestRender();
+	}
+
+	/** Applies the distance that was typed, on Enter too. */
+	override commit(): void {
+		const image = this.image;
+		const { calibration } = this;
+		const pair = calibration?.pair;
+		if (!image || !calibration || !pair) return;
+		const changes = calibrateImage(image, pair, Number(calibration.typed.trim().replace(',', '.')));
+		if (!changes) {
+			this.container?.querySelector('#image-distance')?.setAttribute('aria-invalid', 'true');
+			this.focusDistance();
+			return;
+		}
+		// The image stays the same on the screen, and it is the scale of the view that changes.
+		const { viewport } = this.ctx;
+		const place = viewport.worldToScreen(new Vec2(changes.x, changes.y));
+		const before = viewport.worldToScreen(image);
+		viewport.zoomAt(place, image.width / changes.width);
+		viewport.pan(before.x - place.x, before.y - place.y);
+		this.calibration = null;
+		this.ctx.sketch.updateImage(image.id, changes);
+		this.endCalibration();
+	}
+
+	private focusDistance(): void {
+		const input = this.container?.querySelector<HTMLInputElement>('#image-distance');
+		input?.focus();
+		input?.select();
+	}
+
+	/** Shows what has changed about the two places. */
+	private updateCalibration(): void {
+		const { image, calibration } = this;
+		const card = this.container?.querySelector('.image-tool-card');
+		if (!image || !calibration || !card) return;
+		card.querySelector('.image-calibration-hint')!.textContent = calibrationHint(calibration);
+		card.querySelector('.image-measured')!.textContent = this.formatMeasured();
+		card.querySelectorAll<HTMLInputElement | HTMLButtonElement>('#image-distance, .image-apply').forEach(field => {
+			field.disabled = !calibration.pair;
+		});
+	}
+
+	private formatMeasured(): string {
+		const measured = this.image && this.calibration?.measure(this.image);
+		return measured ? `${Number(measured.toPrecision(5))} mm` : '—';
+	}
+
+	/** The sidebar draws itself only when the sketch or the tool changes. */
+	private redrawPanel(): void {
+		const card = this.container?.querySelector('.image-tool-card');
+		if (!card || !this.container) return;
+		card.outerHTML = this.renderPanel();
+		this.bindPanel(this.container);
+	}
+
+	private renderCalibration(calibration: ImageCalibration): string {
+		const disabled = calibration.pair ? '' : 'disabled';
+		return `
+			<div class="sidebar-panel-card tool-panel-card image-tool-card">
+				<div class="panel-card-header">
+					<div class="panel-card-title"><span class="panel-card-icon">${getToolIcon('dimension')}</span><span>Calibrate Image</span></div>
+					<button type="button" class="btn-panel-close image-close" title="Cancel (Esc)" aria-label="Cancel">✕</button>
+				</div>
+				<div class="mirror-hint image-calibration-hint" aria-live="polite">${calibrationHint(calibration)}</div>
+				<div class="panel-params-list">
+					<div class="pattern-param-row">
+						<span class="pattern-param-label">Now</span>
+						<span class="pattern-param-label image-measured">${this.formatMeasured()}</span>
+					</div>
+					<div class="pattern-param-row">
+						<label class="pattern-param-label" for="image-distance">Real Distance</label>
+						<div class="pattern-input-suffix-wrapper">
+							<input class="pattern-num-input" id="image-distance" type="text" inputmode="decimal" autocomplete="off" ${disabled}>
+							<span class="pattern-input-suffix">mm</span>
+						</div>
+					</div>
+				</div>
+				<div class="mirror-actions">
+					<button type="button" class="btn-mirror-cancel image-cancel">Cancel</button>
+					<button type="button" class="btn-mirror-ok image-apply" ${disabled}>Apply</button>
+				</div>
+			</div>
+		`;
+	}
+
+	private bindCalibration(container: HTMLElement, calibration: ImageCalibration): void {
+		container.querySelector('.image-cancel')?.addEventListener('click', () => this.cancel());
+		container.querySelector('.image-apply')?.addEventListener('click', () => this.commit());
+		const input = container.querySelector<HTMLInputElement>('#image-distance');
+		if (!input) return;
+		input.value = calibration.typed;
+		input.addEventListener('input', () => {
+			calibration.typed = input.value;
+			input.removeAttribute('aria-invalid');
+		});
+		input.addEventListener('keydown', e => {
+			if (e.key !== 'Enter') return;
+			e.preventDefault();
+			e.stopPropagation();
+			this.commit();
+		});
 	}
 
 	private formatField(key: ImageField, image: SketchImage): string {
@@ -222,13 +369,13 @@ export class ImageTool extends BaseTool {
 			if (value <= 0 || !image.naturalWidth) return;
 			const width = value * image.naturalWidth;
 			const height = image.height * (width / image.width);
-			if (Number.isFinite(width) && Number.isFinite(height) && Math.min(width, height) >= MIN_SIZE) {
+			if (Number.isFinite(width) && Number.isFinite(height) && Math.min(width, height) >= MIN_IMAGE_SIZE) {
 				this.ctx.sketch.updateImage(image.id, transformAboutPivot(image, { width, height }));
 			}
 		} else if (key === 'aspect') {
 			if (value <= 0) return;
 			const height = image.width / value;
-			if (Number.isFinite(height) && height >= MIN_SIZE) {
+			if (Number.isFinite(height) && height >= MIN_IMAGE_SIZE) {
 				this.ctx.sketch.updateImage(image.id, transformAboutPivot(image, { height }));
 			}
 		} else if (key === 'angle') {
@@ -250,6 +397,7 @@ export class ImageTool extends BaseTool {
 	private renderPanel(): string {
 		const image = this.image;
 		if (!image) return '';
+		if (this.calibration) return this.renderCalibration(this.calibration);
 		return `
 			<div class="sidebar-panel-card tool-panel-card image-tool-card">
 				<div class="panel-card-header">
@@ -278,6 +426,7 @@ export class ImageTool extends BaseTool {
 					}).join('')}
 				</div>
 				<div class="mirror-actions">
+					<button type="button" class="btn-mirror-cancel image-calibrate" ${image.objectUrl ? 'title="Set the size by two points with a known distance"' : 'disabled title="Choose the image file or give its link first."'}>Calibrate…</button>
 					<button type="button" class="btn-mirror-cancel image-replace">Replace Image</button>
 					<button type="button" class="btn-mirror-cancel image-replace-link" title="Replace the image with one from the web">From Link…</button>
 					<button type="button" class="btn-mirror-cancel image-convert" ${image.objectUrl ? '' : 'disabled title="Choose the image file or give its link first."'}>Convert to Primitives</button>
@@ -290,6 +439,8 @@ export class ImageTool extends BaseTool {
 	private bindPanel(container: HTMLElement): void {
 		this.container = container;
 		container.querySelector('.image-close')?.addEventListener('click', () => this.cancel());
+		if (this.calibration) this.bindCalibration(container, this.calibration);
+		container.querySelector('.image-calibrate')?.addEventListener('click', () => this.startCalibration());
 		container.querySelector('.image-convert')?.addEventListener('click', () => this.openConvertModal());
 		for (const [button, byLink] of [
 			['.image-replace', false],

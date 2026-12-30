@@ -139,6 +139,7 @@ export class LeaderConstraint extends BaseConstraint {
 					id: `insp-leader-text-${this.id}`,
 					label: 'Text',
 					type: 'text',
+					wide: true,
 					getValue: () => this.text,
 					onChange: (value, { sketch }) => {
 						const text = String(value).trim();
@@ -152,6 +153,7 @@ export class LeaderConstraint extends BaseConstraint {
 					id: `insp-leader-below-${this.id}`,
 					label: 'Below',
 					type: 'text',
+					wide: true,
 					getValue: () => this.below ?? '',
 					onChange: (value, { sketch }) => {
 						sketch.pushHistory();

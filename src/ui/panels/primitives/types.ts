@@ -20,11 +20,22 @@ export interface PrimitivePointLinkConfig {
 	getPointId: () => string;
 }
 
+export interface PrimitiveCheckboxConfig {
+	id: string;
+	label: string;
+	title?: string;
+	/** Without it the checkbox is always there. */
+	isShown?: (context: InspectorContext) => boolean;
+	isChecked: (context: InspectorContext) => boolean;
+	onChange: (checked: boolean, context: InspectorContext) => void;
+}
+
 export interface PrimitivePanelOptions {
 	title: string | ((context: InspectorContext) => string);
 	iconName?: string | ((context: InspectorContext) => string);
 	fields?: PrimitiveFieldConfig[];
 	pointLinks?: PrimitivePointLinkConfig[];
+	checkboxes?: PrimitiveCheckboxConfig[];
 	rows?: PrimitiveRowConfig[];
 	getConstraints?: (context: InspectorContext) => any[];
 	constraintsLabel?: string | ((context: InspectorContext) => string);

@@ -7,7 +7,7 @@ import {
 	type PrimitiveRenderContext,
 	type PrimitiveTransformRenderOptions,
 } from './base';
-import { PrimitivePanel, type IPrimitivePanel } from '../../ui/panels/primitives';
+import { createCenterMarkCheckbox, PrimitivePanel, type IPrimitivePanel } from '../../ui/panels/primitives';
 import { createSvgCircle } from '../../canvas/svg';
 import { COLORS, HIT_AREA_POINT_ATTRS, SPLINE_STYLES, STROKE_WIDTH } from '../../canvas/styles';
 
@@ -131,6 +131,13 @@ export class SketchPoint extends Vec2 implements ISketchPrimitive {
 				getValue: () => Number(this.y.toFixed(2)),
 				onCommit: (val, ctx) => ctx.sketch.setPointCoords(this.id, this.x, val),
 			},
+		],
+		// The center of a circle gets its mark with the circle.
+		checkboxes: [
+			createCenterMarkCheckbox(
+				() => this.id,
+				sketch => sketch.isSeparatePoint(this.id)
+			),
 		],
 		getConstraints: ctx => ctx.sketch.getConstraintsForEntity('point', this.id),
 		constraintsLabel: 'this point',

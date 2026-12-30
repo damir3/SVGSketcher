@@ -39,6 +39,8 @@ To open an SVG or DXF from the web, choose **File → Open from Link…**. A lin
 
 Choose **File → Add Image…** to place a reference image, or **File → Add Image from Link…** for one from the web. Adjust its size and opacity, then choose **Convert to Primitives** to preview the trace. Use **Outline** for the boundaries of filled shapes or **Centerline** for the middle of each stroke.
 
+To give a reference image its real size, choose **Calibrate…** in its inspector, click two points on the image with a known distance between them, type the distance in millimeters, and press Enter. The image is scaled around the first point. Zoom in and drag a point to correct it before you press Enter. For a more exact size, take points far apart.
+
 The SVG links to reference images by filename. Keep them next to the SVG for viewing in other apps. When you reopen the sketch in SVG Sketcher, use **Replace Image** to reconnect each local file or **From Link…** to get it from the web, or ask a connected AI agent to do it.
 
 ## Shortcuts
@@ -69,11 +71,21 @@ Hover over geometry to highlight related measurements, or hover over a constrain
 
 Click the **DoF** badge in the footer to see how the sketch can still move. Purple arrows show how points can slide or rotate. Orange arrows mark adjustable radii. Linked points can share a degree of freedom, so several arrows may represent a single DoF.
 
+### Measuring closed regions
+
+To see the area of a closed region, click inside it. The inspector shows the area in mm² without the holes, and how many holes there are. The area follows your changes until you click elsewhere or press `Esc`. Construction lines do not bound regions. Clicking works while **View → Region Fill** is on.
+
+### Check the sketch
+
+Choose **Edit → Check Sketch** to list what may be wrong: open ends, points that only seem to meet, curves on top of each other, redundant or contradicting constraints, and dimension labels that cannot be read. Click a problem to select it and bring it into view. For two points that are not joined, choose **Coincident** next. The list follows your changes until you close it. In a large sketch, click **Check Again** after a change.
+
+**Gaps from … to …** sets which gaps between points count as mistakes. Smaller ones count as joined, and larger ones as intended. The lower limit is 0.001 mm, so points at the same place are not listed. To find those that are not joined, set it to 0. The upper limit goes by the size of the sketch, its shortest curve, and its smallest dimension, up to 1 mm. Angles and reference dimensions do not count. For small details, set a lower one. To go back to the usual value, clear the field.
+
 ### Snapping and automatic constraints
 
 The magnet button toggles grid snapping and alignment guides. Snaps to points, curves, and axes stay active. To hide the grid itself, use **View → Grid**.
 
-Choose which constraints to add automatically under **File → Settings…**. The browser remembers your choices. All automatic constraints except **Equal** are enabled by default. Constraints that define a shape are always added.
+Choose which constraints to add automatically under **File → Settings… → Auto Constraints**. The browser remembers your choices. All automatic constraints except **Equal** are enabled by default. Constraints that define a shape are always added.
 
 Look for a triangle at a segment or circular arc midpoint, an X at a curve intersection, or a diamond at a circle or ellipse quadrant. Placing a point there adds constraints that follow the geometry. Existing vertices take priority.
 
@@ -98,6 +110,32 @@ For a common tangent, click near the desired contact on the first circle, then h
 With **Dimension**, pick the outlines of two circles or circular arcs to measure the distance between their centers. For two circles, move near the line of centers in the gap to measure clearance, or past either center to measure the outside span. Move away from the gap between the centers for center distance. Press Tab or Shift+Tab to cycle through the available measurements and keep your choice while placing the label. Click to place it.
 
 Touching and intersecting circles have no positive gap. For nested circles, measure the clearance on the narrow side or dimension the outer circle directly for its diameter. Concentric circles and arcs keep their radial distance dimension.
+
+### Dimension text
+
+To write something around the value of a dimension, select the dimension and fill in **Before**, **After**, or **Below** in the inspector. For example, `2×` before gives `2×R8`, and `H7` after gives `Ø20H7`. **Below** adds a second line. The text stays when the value changes. Spaces count, so type `H = ` to get `H = 65`.
+
+### Arranging dimensions
+
+To move the labels of dimensions and leaders clear of the drawing and of each other, choose **Edit → Arrange Dimensions**. If some dimensions are selected, only those move. The labels are clear with the whole sketch in view. Values and geometry stay the same, and one Undo puts the labels back.
+
+### Leaders
+
+A leader is a note with an arrow, such as `5×45°`. Choose **Leader**, click a curve or a point where the arrow goes, then click where the text goes and write it. **Below** adds a second line. Press Enter to finish.
+
+The leader follows its curve. Drag its text to move it, or double-click it to edit the text in the inspector.
+
+If you do not need dimension text, leaders, or center lines, turn them off under **File → Settings… → Annotations**. Those already in the sketch stay.
+
+### Center marks and centerlines
+
+To draw center lines through the center of a circle, arc, ellipse, or elliptical arc, select the curve and turn on **Center Mark** in the inspector. The mark follows the curve and is exported to SVG and DXF. On an arc, a line reaches past the curve only where the arc is drawn. To change how far the lines go, select the mark and edit **Extend**. With several curves selected, the same checkbox turns their marks on or off together.
+
+A separate point, such as the place for a hole to drill, can have a **Center Mark** too. On the center of a circle or an arc, turn it on for the curve.
+
+For holes in a ring, as on a flange, select the center mark of one hole, choose **Turn to Center…** in the inspector, and click the center of the ring or a circle around it. The marks of all the holes at the same distance turn, so that one line of each points at the center. When a circle of the centerline type goes through the holes, it takes the place of the other line. **Set Upright** turns the marks back. To turn only some marks, or marks at different distances, select them or their curves first.
+
+To draw an axis, select two things and turn on **Centerline** in the inspector. Between two circles, arcs, ellipses, or points, it goes through their centers. Between two lines, it goes midway.
 
 ### Breaking and extending curves
 

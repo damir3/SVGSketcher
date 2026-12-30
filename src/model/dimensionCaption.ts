@@ -9,10 +9,11 @@ export function setDimensionCaption(sketch: SketchDocument, constraint: IConstra
 	for (const part of captionParts) {
 		const text = change[part];
 		if (text === undefined) continue;
-		if (text) caption[part] = text;
+		if (text.trim()) caption[part] = text;
 		else delete caption[part];
 	}
-	sketch.pushHistory();
+	// A step of its own: undoing it keeps the value and the place that were set just before.
+	sketch.pushHistory(false);
 	if (Object.keys(caption).length) constraint.caption = caption;
 	else delete constraint.caption;
 	sketch.notify();

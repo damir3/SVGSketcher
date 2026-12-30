@@ -64,7 +64,7 @@ export function dimensionPlacement(constraint: IConstraint): string {
 	);
 }
 
-function layoutView(sketch: SketchDocument): Viewport {
+function layoutView(sketch: SketchDocument, maxZoom = Infinity): Viewport {
 	const { width, height, margin } = screen;
 	const view = new Viewport(width, height);
 	const bounds = sketch.getBoundingBox(false);
@@ -72,7 +72,8 @@ function layoutView(sketch: SketchDocument): Viewport {
 	const { min, max } = bounds;
 	view.zoom = Math.min(
 		(width - 2 * margin) / Math.max(max.x - min.x, 1e-3),
-		(height - 2 * margin) / Math.max(max.y - min.y, 1e-3)
+		(height - 2 * margin) / Math.max(max.y - min.y, 1e-3),
+		maxZoom
 	);
 	view.panX = width / 2 - ((min.x + max.x) / 2) * view.zoom;
 	view.panY = height / 2 + ((min.y + max.y) / 2) * view.zoom;
@@ -408,9 +409,10 @@ export function crowdedLabels(sketch: SketchDocument): { id: string; on: string[
 /**
  * Finds places for the labels of dimensions, away from the curves, from each other and from the dimensions that
  * stay. Each takes the best place that is left, the shortest first, and then may change it for a better one.
+ * In a window where the whole sketch shows at a smaller zoom, maxZoom, labels take more room.
  */
-export function arrangeDimensions(sketch: SketchDocument, chosen?: readonly IConstraint[]): void {
-	const view = layoutView(sketch);
+export function arrangeDimensions(sketch: SketchDocument, chosen?: readonly IConstraint[], maxZoom?: number): void {
+	const view = layoutView(sketch, maxZoom);
 	const look = (constraint: IConstraint) => {
 		const footprint = constraint.getFootprint?.(sketch, view);
 		return footprint ? take(footprint) : undefined;

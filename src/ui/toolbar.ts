@@ -2,6 +2,7 @@ import { ICONS } from './icons';
 import type { SketchDocument } from '../model/sketch';
 import type { CanvasInteraction, ToolType, ConstraintToolType } from '../canvas/interaction';
 import type { ToolModeChangeDetail } from '../canvas/tools/modeChangeEvent';
+import { isAnnotationEnabled } from '../settings/preferences';
 import { showToast } from './toast';
 export { showToast };
 
@@ -39,6 +40,12 @@ const TOOLBAR_SECTIONS: ReadonlyArray<{
 			{ key: 'spline', icon: ICONS.spline_fit, title: 'Fit Point Spline (S)', tooltip: 'Fit Spline (S)' },
 			{ key: 'ellipse', icon: ICONS.ellipse, title: 'Ellipse (E)' },
 			{ key: 'text', icon: ICONS.text, title: 'Text' },
+			{
+				key: 'leader',
+				icon: ICONS.leader,
+				title: 'Leader: a note with an arrow to a curve or a point',
+				tooltip: 'Leader',
+			},
 			{
 				key: 'project',
 				icon: ICONS.project,
@@ -212,6 +219,13 @@ export class Toolbar {
 		).join('\n\n\t\t<div class="toolbar-divider"></div>\n');
 
 		this.bindClicks();
+		this.updateAnnotations();
+	}
+
+	/** Shows the tools for annotations that are on in Settings. */
+	updateAnnotations(): void {
+		const button = this.container.querySelector<HTMLButtonElement>('[data-tool="leader"]');
+		if (button) button.hidden = !isAnnotationEnabled('leader');
 	}
 
 	private setupListeners(): void {

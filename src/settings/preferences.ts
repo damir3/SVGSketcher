@@ -35,43 +35,88 @@ export const AUTO_CONSTRAINTS = [
 
 export type AutoConstraint = (typeof AUTO_CONSTRAINTS)[number]['id'];
 
+/** Marks of a drawing, which hold nothing. Switching one off hides its command and keeps what is drawn. */
+export const ANNOTATIONS = [
+	{
+		id: 'dimensionText',
+		label: 'Dimension Text',
+		icon: 'dimension',
+		hint: 'Words around a value, in the inspector',
+	},
+	{ id: 'leader', label: 'Leader', icon: 'leader', hint: 'Notes with an arrow, in the toolbar' },
+	{
+		id: 'centerLines',
+		label: 'Center Lines',
+		icon: 'centerline',
+		hint: 'Center marks and centerlines, in the inspector',
+	},
+] as const;
+
+export type Annotation = (typeof ANNOTATIONS)[number]['id'];
+
 const STORAGE_KEY = 'sketcher.preferences';
 
-const defaults = () =>
-	Object.fromEntries(AUTO_CONSTRAINTS.map(({ id, enabled }) => [id, enabled])) as Record<AutoConstraint, boolean>;
+let annotationsByDefault = true;
 
-let autoConstraints = defaults();
+const defaults = () => ({
+	autoConstraints: Object.fromEntries(AUTO_CONSTRAINTS.map(({ id, enabled }) => [id, enabled])) as Record<
+		AutoConstraint,
+		boolean
+	>,
+	annotations: Object.fromEntries(ANNOTATIONS.map(({ id }) => [id, annotationsByDefault])) as Record<
+		Annotation,
+		boolean
+	>,
+});
+
+let preferences = defaults();
 
 function store(): void {
 	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify({ autoConstraints }));
+		localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
 	} catch {
 		// Storage may be unavailable (private mode, sandboxed iframe); the choice still applies.
 	}
 }
 
 export function isAutoConstraintEnabled(id: AutoConstraint): boolean {
-	return autoConstraints[id];
+	return preferences.autoConstraints[id];
 }
 
 export function setAutoConstraintEnabled(id: AutoConstraint, enabled: boolean): void {
-	autoConstraints[id] = enabled;
+	preferences.autoConstraints[id] = enabled;
 	store();
 }
 
-export function resetAutoConstraints(): void {
-	autoConstraints = defaults();
+export function isAnnotationEnabled(id: Annotation): boolean {
+	return preferences.annotations[id];
+}
+
+export function setAnnotationEnabled(id: Annotation, enabled: boolean): void {
+	preferences.annotations[id] = enabled;
 	store();
+}
+
+export function resetPreferences(): void {
+	preferences = defaults();
+	store();
+}
+
+function restore(target: Record<string, boolean>, saved: unknown): void {
+	for (const id of Object.keys(target)) {
+		const value = (saved as Record<string, unknown> | null | undefined)?.[id];
+		if (typeof value === 'boolean') target[id] = value;
+	}
 }
 
 /** Loads the saved preferences. Missing and invalid values keep their defaults. */
-export function initPreferences(): void {
-	autoConstraints = defaults();
+export function initPreferences(options: { annotations?: boolean } = {}): void {
+	annotationsByDefault = options.annotations ?? true;
+	preferences = defaults();
 	try {
-		const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')?.autoConstraints;
-		for (const { id } of AUTO_CONSTRAINTS) {
-			if (typeof saved?.[id] === 'boolean') autoConstraints[id] = saved[id];
-		}
+		const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+		restore(preferences.autoConstraints, saved?.autoConstraints);
+		restore(preferences.annotations, saved?.annotations);
 	} catch {
 		// Keep the defaults when stored preferences are invalid or storage is unavailable.
 	}

@@ -1,11 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
+import { addCenterMark, findCenterMark } from '../src/model/centerLines';
 import { SketchDocument } from '../src/model/sketch';
 import { OffsetConstraint } from '../src/solver/constraints';
 
 register('./helpers/rawSvgLoader.mjs', import.meta.url);
 const { Sidebar } = await import('../src/ui/sidebar');
+const { resetPreferences, setAnnotationEnabled } = await import('../src/settings/preferences');
 
 interface MockElement {
 	tagName: string;
@@ -195,6 +197,95 @@ describe('Sidebar', () => {
 		assert.equal(container.querySelector('#inspector-name'), null);
 		sketch.clearSelection();
 		assert.equal(container.querySelector('#inspector-name'), null);
+	});
+
+	it('draws the centerline of two selected circles, and takes it away even when center lines are off', () => {
+		const sketch = new SketchDocument();
+		const circles = [0, 50].map(x => sketch.addCircle(sketch.addPoint({ x, y: 0 }).id, 10));
+		const container = createSidebarContainer();
+		new Sidebar(container, sketch);
+		const checkbox = () => container.querySelector('#insp-centerline') as any;
+		const change = (checked: boolean) => {
+			const input = checkbox();
+			input.blur = () => {};
+			input.checked = checked;
+			input.trigger('change');
+		};
+		const count = () => [...sketch.constraints.values()].filter(({ type }) => type === 'centerline').length;
+		try {
+			sketch.selectEntity(circles[0].id, 'circle', false);
+			assert.equal(checkbox(), null);
+			sketch.selectEntity(circles[1].id, 'circle', true);
+			assert.ok(!checkbox().attrs.has('checked'));
+			change(true);
+			assert.equal(count(), 1);
+			assert.ok(checkbox().attrs.has('checked'));
+
+			setAnnotationEnabled('centerLines', false);
+			change(false);
+			assert.equal(count(), 0);
+			assert.equal(checkbox(), null);
+		} finally {
+			resetPreferences();
+		}
+	});
+
+	it('turns center marks on and off for all selected curves', () => {
+		const sketch = new SketchDocument();
+		const circles = [0, 50, 100].map(x => sketch.addCircle(sketch.addPoint({ x, y: 0 }).id, 10));
+		const line = sketch.addLine(sketch.addPoint({ x: 0, y: 50 }).id, sketch.addPoint({ x: 9, y: 50 }).id);
+		const container = createSidebarContainer();
+		new Sidebar(container, sketch);
+		const checkbox = () => container.querySelector('#insp-center-marks') as any;
+		const change = (checked: boolean) => {
+			const input = checkbox();
+			input.blur = () => {};
+			input.checked = checked;
+			input.trigger('change');
+		};
+		const marked = () => circles.map(({ id }) => sketch.hasCenterMark(id));
+		const state = () => [checkbox().attrs.has('checked'), !!checkbox().indeterminate];
+		try {
+			sketch.setCenterMark(circles[0].id, true);
+			sketch.selectEntity(circles[0].id, 'circle', false);
+			assert.equal(checkbox(), null, 'A single curve has a checkbox of its own');
+			sketch.selectEntity(circles[1].id, 'circle', true);
+			sketch.selectEntity(line.id, 'line', true);
+			assert.deepEqual(state(), [false, true]);
+			change(true);
+			assert.deepEqual([marked(), state()], [[true, true, false], [true, false]]);
+			sketch.undo();
+			assert.deepEqual(marked(), [true, false, false], 'One step to undo');
+			sketch.redo();
+
+			for (const { id } of circles) sketch.selectEntity(id, 'circle', id !== circles[0].id);
+			setAnnotationEnabled('centerLines', false);
+			sketch.notify();
+			assert.deepEqual(state(), [true, false], 'Only those with a mark count when center lines are off');
+			assert.equal(container.querySelector('#insp-turn-marks'), null);
+			change(false);
+			assert.deepEqual([marked(), checkbox()], [[false, false, false], null]);
+		} finally {
+			resetPreferences();
+		}
+	});
+
+	it('sets the marks of selected circles upright', () => {
+		const sketch = new SketchDocument();
+		const around = sketch.addPoint({ x: 50, y: 50 }).id;
+		const circles = [0, 50, 100].map(x => sketch.addCircle(sketch.addPoint({ x, y: 0 }).id, 10));
+		for (const { id } of circles) addCenterMark(sketch, id, { aroundId: around });
+		const container = createSidebarContainer();
+		new Sidebar(container, sketch);
+		for (const { id } of circles.slice(0, 2)) sketch.selectEntity(id, 'circle', true);
+		assert.equal(container.querySelector('#insp-turn-marks'), null);
+		container.querySelector('#insp-upright-marks')!.click();
+		assert.deepEqual(
+			circles.map(({ id }) => findCenterMark(sketch, id)!.aroundId),
+			[undefined, undefined, around]
+		);
+		assert.ok(container.querySelector('#insp-turn-marks'));
+		assert.equal(container.querySelector('#insp-upright-marks'), null);
 	});
 
 	it('shows Selected Primitives list when multiple primitives are selected while Primitives tree stays collapsed', () => {

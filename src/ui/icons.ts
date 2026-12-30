@@ -32,6 +32,8 @@ import ellipticalArc from '../assets/icons/elliptical-arc.svg?raw';
 import splineFit from '../assets/icons/spline-fit.svg?raw';
 import splineControl from '../assets/icons/spline-control.svg?raw';
 import construction from '../assets/icons/construction.svg?raw';
+import arrangeDimensions from '../assets/icons/arrange-dimensions.svg?raw';
+import check from '../assets/icons/check.svg?raw';
 import centerline from '../assets/icons/centerline.svg?raw';
 import hiddenLine from '../assets/icons/hidden-line.svg?raw';
 import phantomLine from '../assets/icons/phantom-line.svg?raw';
@@ -54,6 +56,7 @@ import project from '../assets/icons/project.svg?raw';
 import mirror from '../assets/icons/mirror.svg?raw';
 import circularPattern from '../assets/icons/circular-pattern.svg?raw';
 import rectangularPattern from '../assets/icons/rectangular-pattern.svg?raw';
+import leader from '../assets/icons/leader.svg?raw';
 import textIcon from '../assets/icons/text.svg?raw';
 import textRectIcon from '../assets/icons/text-rect.svg?raw';
 import textOnPathIcon from '../assets/icons/text-on-path.svg?raw';
@@ -144,6 +147,7 @@ export const ICONS = {
 	spline_fit: splineFit,
 	spline_control: splineControl,
 	text: textIcon,
+	leader,
 	text_rect: textRectIcon,
 	text_on_path: textOnPathIcon,
 	bold,
@@ -170,6 +174,8 @@ export const ICONS = {
 	flip_vertical: flipVertical,
 	construction,
 	centerline,
+	arrangeDimensions,
+	check,
 	hidden: hiddenLine,
 	phantom: phantomLine,
 	cutting_plane: cuttingPlane,

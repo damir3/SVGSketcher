@@ -1,3 +1,4 @@
+import { isAnnotationEnabled } from '../../../settings/preferences';
 import {
 	bindInlineValueControl,
 	formatInlineUnitValue,
@@ -5,7 +6,30 @@ import {
 	type InlineValueControlOptions,
 } from '../inspector/inlineValueControl';
 import type { InspectorContext } from '../inspector/types';
-import type { IPrimitivePanel, PrimitiveFieldConfig, PrimitivePanelOptions, PrimitivePointLinkConfig } from './types';
+import type {
+	IPrimitivePanel,
+	PrimitiveCheckboxConfig,
+	PrimitiveFieldConfig,
+	PrimitivePanelOptions,
+	PrimitivePointLinkConfig,
+} from './types';
+
+/** Shows or hides the center lines of a round curve or a point. */
+export function createCenterMarkCheckbox(
+	targetId: () => string,
+	isOffered: (sketch: InspectorContext['sketch']) => boolean = () => true
+): PrimitiveCheckboxConfig {
+	return {
+		id: 'insp-center-mark',
+		label: 'Center Mark',
+		title: 'Draw center lines through the center',
+		// A mark that is there can be taken away even with center marks off in Settings.
+		isShown: ({ sketch }) =>
+			sketch.hasCenterMark(targetId()) || (isAnnotationEnabled('centerLines') && isOffered(sketch)),
+		isChecked: ({ sketch }) => sketch.hasCenterMark(targetId()),
+		onChange: (checked, { sketch }) => sketch.setCenterMark(targetId(), checked),
+	};
+}
 
 export class PrimitivePanel implements IPrimitivePanel {
 	private options: PrimitivePanelOptions;
@@ -54,6 +78,16 @@ export class PrimitivePanel implements IPrimitivePanel {
 		`;
 	}
 
+	private renderCheckbox(checkbox: PrimitiveCheckboxConfig, context: InspectorContext): string {
+		if (checkbox.isShown && !checkbox.isShown(context)) return '';
+		return `
+			<label class="inspector-param-row inspector-checkbox-row"${checkbox.title ? ` title="${checkbox.title}"` : ''}>
+				<span class="inspector-param-label">${checkbox.label}:</span>
+				<input type="checkbox" id="${checkbox.id}"${checkbox.isChecked(context) ? ' checked' : ''} />
+			</label>
+		`;
+	}
+
 	render(context: InspectorContext): string {
 		const title = typeof this.options.title === 'function' ? this.options.title(context) : this.options.title;
 		const iconName =
@@ -73,9 +107,10 @@ export class PrimitivePanel implements IPrimitivePanel {
 			typeof this.options.entityIds === 'function' ? this.options.entityIds(context) : (this.options.entityIds ?? []);
 
 		const pointLinksHtml = (this.options.pointLinks ?? []).map(link => this.renderPointLink(link, context)).join('');
+		const checkboxesHtml = (this.options.checkboxes ?? []).map(box => this.renderCheckbox(box, context)).join('');
 
 		const fieldsHtml =
-			fields.length > 0 || pointLinksHtml
+			fields.length > 0 || pointLinksHtml || checkboxesHtml
 				? `
 			<div class="panel-params-list in-inspector">
 				${fields
@@ -86,6 +121,7 @@ export class PrimitivePanel implements IPrimitivePanel {
 					)
 					.join('')}
 				${pointLinksHtml}
+				${checkboxesHtml}
 			</div>
 		`
 				: '';
@@ -120,6 +156,15 @@ export class PrimitivePanel implements IPrimitivePanel {
 			if (f.onCommit) {
 				bindInlineValueControl(container, context, this.createFieldControlOptions(f, context));
 			}
+		}
+		for (const checkbox of this.options.checkboxes ?? []) {
+			const input = container.querySelector<HTMLInputElement>(`#${checkbox.id}`);
+			input?.addEventListener('change', () => {
+				// The sidebar is not drawn anew while one of its inputs has the focus.
+				input.blur();
+				checkbox.onChange(input.checked, context);
+				context.requestRender?.();
+			});
 		}
 	}
 }

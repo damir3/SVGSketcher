@@ -12,7 +12,12 @@ import {
 	type PrimitiveSnapCandidate,
 	type PrimitiveTransformRenderOptions,
 } from './base';
-import { PrimitivePanel, type IPrimitivePanel, type PrimitiveFieldConfig } from '../../ui/panels/primitives';
+import {
+	createCenterMarkCheckbox,
+	PrimitivePanel,
+	type IPrimitivePanel,
+	type PrimitiveFieldConfig,
+} from '../../ui/panels/primitives';
 import { createSvgEllipse, createSvgLine } from '../../canvas/svg';
 import { AUX_AXIS_ATTRS, getPrimitiveStrokeAttrs, HIT_AREA_RING_ATTRS } from '../../canvas/styles';
 
@@ -239,6 +244,7 @@ export class SketchEllipse implements ISketchPrimitive {
 		iconName: 'ellipse',
 		fields: createEllipseSidebarFields(this),
 		pointLinks: [{ label: 'Center', getPointId: () => this.centerId }],
+		checkboxes: [createCenterMarkCheckbox(() => this.id)],
 		getConstraints: ctx => ctx.sketch.getConstraintsForEntity('ellipse', this.id),
 		constraintsLabel: 'this ellipse',
 		entityIds: () => [this.id],

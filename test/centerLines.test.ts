@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { createCommands } from '../src/automation/commands';
 import { Viewport } from '../src/canvas/viewport';
 import { Vec2 } from '../src/math/vector';
-import { centerStrokes } from '../src/model/centerLines';
+import { centerStrokes, selectedCenterline, setCenterline } from '../src/model/centerLines';
 import { SketchDocument } from '../src/model/sketch';
 import { SketchRevision } from '../src/model/sketchRevision';
 
@@ -93,6 +93,107 @@ describe('center marks', () => {
 		assert.ok(centerMarks.some(({ of }: { of: string }) => of === arc.id));
 	});
 
+	it('reach past an arc only where it is drawn', async () => {
+		const { edit, ends } = setup();
+		await edit(draw({ as: 'q', arc: { center: [0, 0], from: [20, 0], to: [0, 20] } }), {
+			op: 'add_center_marks',
+			ids: ['q'],
+		});
+		assert.deepEqual(ends(), [
+			[
+				[0, 0],
+				[23, 0],
+			],
+			[
+				[0, 0],
+				[-3, 0],
+			],
+			[
+				[0, 0],
+				[0, 23],
+			],
+			[
+				[0, 0],
+				[0, -3],
+			],
+		]);
+		const other = setup();
+		await other.edit(draw({ as: 'q', arc: { center: [0, 0], from: [20, 0], to: [0, 20], clockwise: true } }), {
+			op: 'add_center_marks',
+			ids: ['q'],
+			extend: 2,
+		});
+		assert.deepEqual(
+			other.ends().map(([, end]) => end),
+			[
+				[22, 0],
+				[-22, 0],
+				[0, 22],
+				[0, -22],
+			]
+		);
+	});
+
+	it('reach an axis that an arc ends on, though the solver has rounded the end', () => {
+		const { sketch, ends } = setup();
+		const at = (x: number, y: number) => sketch.addPoint({ x, y }).id;
+		const arc = sketch.addArc(at(0, 0), at(20, -1e-6), at(1e-6, 20), 20);
+		arc.clockwise = false;
+		for (const [startY, endX] of [
+			[-1e-6, -1e-6],
+			[1e-6, 1e-6],
+		]) {
+			sketch.points.get(arc.startPointId)!.y = startY;
+			sketch.points.get(arc.endPointId)!.x = endX;
+			sketch.setCenterMark(arc.id, true);
+			assert.deepEqual(
+				ends().map(([, end]) => end),
+				[
+					[23, 0],
+					[-3, 0],
+					[0, 23],
+					[0, -3],
+				]
+			);
+		}
+	});
+
+	it('reach past an elliptical arc only where it is drawn', () => {
+		const { sketch, ends } = setup();
+		const at = (x: number, y: number) => sketch.addPoint({ x, y }).id;
+		const arc = sketch.addEllipticalArc(at(0, 0), at(30, 0), at(0, 10), at(30, 0), at(-30, 0), false);
+		sketch.setCenterMark(arc.id, true);
+		assert.deepEqual(
+			ends().map(([, end]) => end),
+			[
+				[33, 0],
+				[-33, 0],
+				[0, 13],
+				[0, -3],
+			]
+		);
+	});
+
+	it('are turned on and off for a curve, each as one step to undo', () => {
+		const { sketch, ends } = setup();
+		const circle = sketch.addCircle(sketch.addPoint({ x: 0, y: 0 }).id, 10);
+		let changes = 0;
+		sketch.onChange(() => changes++);
+		sketch.setCenterMark(circle.id, true);
+		assert.ok(changes > 0);
+		assert.ok(sketch.hasCenterMark(circle.id));
+		assert.equal(ends().length, 4);
+		sketch.setCenterMark(circle.id, true);
+		assert.equal(ends().length, 4);
+		sketch.setCenterMark(circle.id, false);
+		assert.ok(!sketch.hasCenterMark(circle.id));
+		sketch.undo();
+		assert.ok(sketch.hasCenterMark(circle.id));
+		sketch.undo();
+		assert.ok(!sketch.hasCenterMark(circle.id));
+		assert.equal(sketch.circles.size, 1);
+	});
+
 	it('are saved, undone and picked on the canvas', async () => {
 		const { sketch, edit, ends } = setup();
 		await edit(draw(circle('a', [0, 0], '20')), { op: 'add_center_marks', ids: ['a'] });
@@ -153,6 +254,52 @@ describe('centerlines', () => {
 			[[10, -1], [10, 41]],
 			[[99, 0], [121, 0]],
 		]);
+	});
+
+	it('are for two centers or two lines that are selected, and nothing else', () => {
+		const { sketch, ends } = setup();
+		const point = (x: number, y: number) => sketch.addPoint({ x, y }).id;
+		const [a, b] = [sketch.addCircle(point(0, 0), 10), sketch.addCircle(point(50, 0), 5)];
+		const inner = sketch.addCircle(a.centerId, 4);
+		const [top, bottom] = [sketch.addLine(point(0, 40), point(30, 40)), sketch.addLine(point(0, 20), point(30, 20))];
+		type Selected = Parameters<typeof sketch.selectEntities>[0];
+		const select = (...entities: Selected) => {
+			sketch.selectEntities(entities);
+			return selectedCenterline(sketch);
+		};
+		const circle = (id: string): Selected[number] => ({ id, type: 'circle' });
+		const line = (id: string): Selected[number] => ({ id, type: 'line' });
+		assert.equal(select(circle(a.id)), null);
+		assert.equal(select(circle(a.id), circle(b.id), circle(inner.id)), null);
+		assert.equal(select(circle(a.id), line(top.id)), null);
+		assert.equal(select(line(top.id), line('axis_x')), null);
+		// They have one center.
+		assert.equal(select(circle(a.id), circle(inner.id)), null);
+		assert.equal(select(circle(a.id), { id: a.centerId, type: 'point' }), null);
+		assert.ok(select({ id: 'origin', type: 'point' }, circle(b.id)));
+		assert.ok(select(line(top.id), line(bottom.id)));
+
+		const axis = select(circle(a.id), circle(b.id))!;
+		assert.equal(axis.shown, false);
+		setCenterline(sketch, axis.pair, true);
+		assert.deepEqual(ends(), [
+			[
+				[-13, 0],
+				[58, 0],
+			],
+		]);
+		// In any order.
+		const same = select(circle(b.id), circle(a.id))!;
+		assert.equal(same.shown, true);
+		setCenterline(sketch, same.pair, true);
+		assert.equal(ends().length, 1);
+		setCenterline(sketch, same.pair, false);
+		assert.equal(ends().length, 0);
+		sketch.undo();
+		assert.equal(ends().length, 1);
+		sketch.undo();
+		assert.equal(ends().length, 0);
+		assert.equal(sketch.circles.size, 3);
 	});
 
 	it('are engineering lines in SVG and DXF', async () => {

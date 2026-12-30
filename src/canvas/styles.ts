@@ -27,6 +27,7 @@ export const REGION_STYLE = {
 	fillOpacity: 0.1,
 	hoverFillOpacity: 0.5,
 	stroke: COLORS.primary,
+	pickedStroke: COLORS.selected,
 } as const;
 
 export const SVG_EXPORT_STYLE = {

@@ -11,7 +11,7 @@ import {
 	type PrimitiveSnapCandidate,
 	type PrimitiveTransformRenderOptions,
 } from './base';
-import { PrimitivePanel, type IPrimitivePanel } from '../../ui/panels/primitives';
+import { createCenterMarkCheckbox, PrimitivePanel, type IPrimitivePanel } from '../../ui/panels/primitives';
 import { createSvgCircle } from '../../canvas/svg';
 import { applyDrawingLineStyle, getPrimitiveStrokeAttrs, HIT_AREA_RING_ATTRS } from '../../canvas/styles';
 
@@ -171,6 +171,7 @@ export class SketchCircle implements ISketchPrimitive {
 			},
 		],
 		pointLinks: [{ label: 'Center', getPointId: () => this.centerId }],
+		checkboxes: [createCenterMarkCheckbox(() => this.id)],
 		getConstraints: ctx => ctx.sketch.getConstraintsForEntity('circle', this.id),
 		constraintsLabel: 'this circle',
 		entityIds: () => [this.id],

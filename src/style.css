@@ -17,6 +17,13 @@
 	user-select: none;
 }
 
+/* The page itself is not selectable, but the text in its fields is. */
+input,
+textarea {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 html,
 body {
 	width: 100vw;
@@ -418,6 +425,10 @@ body {
 	justify-content: center;
 	position: relative;
 	transition: all 0.15s ease;
+}
+
+.tool-btn[hidden] {
+	display: none;
 }
 
 .tool-btn:hover {
@@ -826,6 +837,103 @@ body {
 	gap: 16px;
 }
 
+.sidebar-inspector {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+/* Check Sketch */
+.check-panel {
+	display: flex;
+	flex-direction: column;
+	max-height: 50%;
+	border-bottom: 1px solid var(--border-color);
+	font-size: 12px;
+	color: var(--text-secondary);
+}
+
+.check-panel [hidden],
+.check-panel[hidden] {
+	display: none;
+}
+
+.check-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 8px 8px 12px;
+	color: var(--cad-blue);
+}
+
+.check-header h2 {
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.check-header .btn-modal-close {
+	margin-left: auto;
+}
+
+.check-gaps {
+	padding: 0 12px 8px;
+}
+
+.check-stale {
+	display: flex;
+	align-items: center;
+	padding: 0 12px 8px;
+}
+
+.check-list {
+	display: grid;
+	gap: 12px;
+	min-height: 0;
+	padding: 0 12px 12px;
+	overflow-y: auto;
+}
+
+.check-list h3 {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.check-list section > p {
+	margin-bottom: 4px;
+	font-size: 11px;
+}
+
+.check-row {
+	display: block;
+	width: 100%;
+	padding: 5px 8px;
+	border: 1px solid transparent;
+	border-radius: 5px;
+	background: none;
+	color: var(--text-primary);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.check-row small {
+	display: block;
+	color: var(--text-secondary);
+	font-size: 11px;
+}
+
+.check-row:hover {
+	background-color: var(--bg-surface-hover);
+}
+
+.check-row[aria-current="true"] {
+	border-color: var(--cad-blue);
+	background-color: var(--bg-surface-elevated);
+}
+
 /* Inspector Card */
 .inspector-card {
 	background-color: var(--bg-surface-elevated);
@@ -888,6 +996,17 @@ body {
 	font-weight: 600;
 	color: var(--text-secondary);
 	flex-shrink: 0;
+}
+
+.inspector-checkbox-row {
+	cursor: pointer;
+	user-select: none;
+}
+
+.inspector-checkbox-row input {
+	margin: 0;
+	cursor: pointer;
+	accent-color: var(--cad-blue);
 }
 
 .inspector-value-group {
@@ -1595,6 +1714,12 @@ body {
 	text-align: right;
 }
 
+.leader-popup .tool-popup-input-wrapper input {
+	width: 150px;
+	font-family: inherit;
+	text-align: left;
+}
+
 .tool-popup-input-wrapper input::-webkit-outer-spin-button,
 .tool-popup-input-wrapper input::-webkit-inner-spin-button {
 	-webkit-appearance: none;
@@ -2011,6 +2136,10 @@ body {
 	margin-top: 4px;
 }
 
+.center-mark-actions > button {
+	flex: 1;
+}
+
 .image-tool-card .mirror-actions {
 	flex-wrap: wrap;
 }
@@ -2203,6 +2332,11 @@ textarea.pattern-num-input {
 	box-shadow: 0 0 0 1px var(--cad-blue);
 }
 
+.pattern-num-input[aria-invalid="true"] {
+	border-color: var(--cad-red-bright);
+	box-shadow: 0 0 0 1px var(--cad-red-bright);
+}
+
 .pattern-checkbox-label {
 	display: inline-flex;
 	align-items: center;
@@ -2246,6 +2380,17 @@ textarea.pattern-num-input {
 .panel-params-list.in-inspector .pattern-num-input {
 	width: 78px;
 	font-family: monospace;
+}
+
+.panel-params-list.in-inspector .pattern-num-input.pattern-text-input {
+	width: 160px;
+	font-family: inherit;
+	text-align: left;
+}
+
+.pattern-text-input::placeholder {
+	color: var(--text-muted);
+	font-weight: 400;
 }
 
 .panel-params-list.in-inspector .pattern-num-input.inspector-dim-input {
@@ -2396,7 +2541,7 @@ textarea.pattern-num-input {
 
 /* --- SETTINGS DIALOG --- */
 .settings-dialog {
-	width: 380px;
+	width: 540px;
 	max-width: calc(100vw - 32px);
 	max-height: calc(100dvh - 32px);
 	margin: auto;
@@ -2423,17 +2568,53 @@ textarea.pattern-num-input {
 	font-size: 16px;
 }
 
-.settings-dialog fieldset {
+.settings-body {
 	display: grid;
-	gap: 2px;
-	padding: 10px 12px;
-	border: 1px solid var(--border-color);
-	border-radius: 6px;
+	grid-template-columns: 150px 1fr;
+	column-gap: 18px;
 }
 
-.settings-dialog legend {
-	padding-inline: 4px;
-	font-weight: 600;
+.settings-sections {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding-right: 12px;
+	border-right: 1px solid var(--border-color);
+}
+
+.settings-sections button {
+	padding: 7px 10px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--text-secondary);
+	font: inherit;
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+}
+
+.settings-sections button:hover {
+	background: var(--bg-surface-hover);
+	color: var(--text-primary);
+}
+
+.settings-sections button[aria-selected="true"] {
+	background: var(--cad-blue-soft);
+	color: var(--cad-blue);
+}
+
+/* All sections share one place, so that the dialog keeps the size of the largest. */
+.settings-panel {
+	grid-area: 1 / 2;
+	display: grid;
+	align-content: start;
+	gap: 2px;
+	visibility: hidden;
+}
+
+.settings-panel.active {
+	visibility: visible;
 }
 
 .settings-dialog p,
@@ -2475,6 +2656,21 @@ textarea.pattern-num-input {
 	display: flex;
 	justify-content: space-between;
 	gap: 8px;
+}
+
+@media (width < 480px) {
+	.settings-body {
+		grid-template-columns: 104px 1fr;
+		column-gap: 12px;
+	}
+
+	.settings-sections {
+		padding-right: 8px;
+	}
+
+	.settings-sections button {
+		padding-inline: 8px;
+	}
 }
 
 /* --- CONFIRM DELETE CONSTRAINT DIALOG --- */

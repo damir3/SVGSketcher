@@ -157,6 +157,33 @@ export class Viewport {
 		return { panX, panY, zoom };
 	}
 
+	/**
+	 * The least change of the view that shows an area, or null if it is seen well. A gap in it gets wide enough to see.
+	 * A move to another place comes with a zoom of at most `maxZoom`, to see what is around it.
+	 */
+	getTargetReveal(bounds: AABB, gap = 0, maxZoom = Infinity): { panX: number; panY: number; zoom: number } | null {
+		const margin = 40;
+		const visibleGap = 12;
+		const { min, max } = bounds;
+		const fit = Math.min(
+			Math.max(this.width - 2 * margin, 50) / Math.max(max.x - min.x, 1e-9),
+			Math.max(this.height - 2 * margin, 50) / Math.max(max.y - min.y, 1e-9)
+		);
+		let zoom = Math.min(this.zoom, fit);
+		const topLeft = this.worldToScreen(new Vec2(min.x, max.y));
+		const bottomRight = this.worldToScreen(new Vec2(max.x, min.y));
+		const isInside =
+			topLeft.x >= margin - 1 &&
+			topLeft.y >= margin - 1 &&
+			bottomRight.x <= this.width - margin + 1 &&
+			bottomRight.y <= this.height - margin + 1;
+		if (!isInside) zoom = Math.min(zoom, maxZoom);
+		if (gap > 0 && gap * zoom < visibleGap) zoom = Math.max(zoom, Math.min((3 * visibleGap) / gap, 200, fit));
+		if (zoom === this.zoom && isInside) return null;
+		const center = new Vec2().midpoint(min, max);
+		return { panX: this.width / 2 - center.x * zoom, panY: this.height / 2 + center.y * zoom, zoom };
+	}
+
 	fitToBounds(bounds: AABB, padding = 80): void {
 		const target = this.getTargetFit(bounds, padding);
 		this.zoom = target.zoom;

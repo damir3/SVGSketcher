@@ -11,16 +11,19 @@ import type { SnapResult, ToolContext, ToolMouseEvent } from '../src/canvas/tool
 import { Viewport } from '../src/canvas/viewport';
 import { Vec2 } from '../src/math/vector';
 import { SketchDocument } from '../src/model/sketch';
+import type { InspectorContext } from '../src/ui/panels/inspector/types';
 import {
 	AUTO_CONSTRAINTS,
 	initPreferences,
+	isAnnotationEnabled,
 	isAutoConstraintEnabled,
-	resetAutoConstraints,
+	resetPreferences,
+	setAnnotationEnabled,
 	setAutoConstraintEnabled,
 	type AutoConstraint,
 } from '../src/settings/preferences';
 
-beforeEach(() => resetAutoConstraints());
+beforeEach(() => resetPreferences());
 
 function scene(tool: LineTool | CircleTool | ArcTool) {
 	const sketch = new SketchDocument();
@@ -222,6 +225,22 @@ test('a guide from another point still works while Horizontal / Vertical is off'
 	assert.ok(end.distanceTo(new Vec2(guide.x, 17.3)) < 1e-9);
 });
 
+test('the Center Mark checkbox goes when it is off, and stays on a curve that has a mark', () => {
+	const sketch = new SketchDocument();
+	const circle = sketch.addCircle(sketch.addPoint({ x: 0, y: 0 }).id, 5);
+	const hasCheckbox = () =>
+		circle.sidebarPanel
+			.render({ sketch, renderConstraintsSublist: () => '' } as unknown as InspectorContext)
+			.includes('insp-center-mark');
+	assert.ok(hasCheckbox());
+	setAnnotationEnabled('centerLines', false);
+	assert.ok(!hasCheckbox());
+	sketch.setCenterMark(circle.id, true);
+	assert.ok(hasCheckbox());
+	sketch.setCenterMark(circle.id, false);
+	assert.ok(!hasCheckbox());
+});
+
 test('preferences are stored, and invalid stored values keep the defaults', () => {
 	const values = new Map<string, string>();
 	const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -236,7 +255,7 @@ test('preferences are stored, and invalid stored values keep the defaults', () =
 		setAutoConstraintEnabled('equal', true);
 		setAutoConstraintEnabled('parallel', false);
 		const [key, saved] = [...values][0];
-		resetAutoConstraints();
+		resetPreferences();
 		values.set(key, saved);
 		initPreferences();
 		assert.equal(isAutoConstraintEnabled('equal'), true);
@@ -248,11 +267,23 @@ test('preferences are stored, and invalid stored values keep the defaults', () =
 		assert.equal(isAutoConstraintEnabled('tangent'), false);
 		assert.equal(isAutoConstraintEnabled('parallel'), true);
 
+		// Preferences saved before annotations could be switched, in an editor of a 3D model.
+		initPreferences({ annotations: false });
+		assert.equal(isAnnotationEnabled('leader'), false);
+		assert.equal(isAutoConstraintEnabled('tangent'), false);
+		setAnnotationEnabled('leader', true);
+		initPreferences({ annotations: false });
+		assert.equal(isAnnotationEnabled('leader'), true);
+		assert.equal(isAnnotationEnabled('centerLines'), false);
+		resetPreferences();
+		assert.equal(isAnnotationEnabled('leader'), false);
+
 		for (const invalid of ['{', 'null', '[]']) {
 			values.set(key, invalid);
 			initPreferences();
 			assert.equal(isAutoConstraintEnabled('tangent'), true);
 			assert.equal(isAutoConstraintEnabled('equal'), false);
+			assert.equal(isAnnotationEnabled('leader'), true);
 		}
 	} finally {
 		if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);

@@ -9,14 +9,17 @@ export interface LeaderPlacement {
 	touch?: XY;
 	/** Where the shelf with the text starts. */
 	at?: XY;
+	/** A second line, under the shelf. */
+	below?: string;
 }
 
-/** Adds a note with an arrow to a point or a curve of the sketch. */
-export function addLeader(
+/** A note with an arrow to a point or a curve, which is not in the sketch yet. */
+export function createLeader(
 	sketch: SketchDocument,
 	targetId: string,
 	text: string,
-	{ touch, at }: LeaderPlacement = {}
+	{ touch, at, below }: LeaderPlacement = {},
+	id = 'leader-preview'
 ): LeaderConstraint | null {
 	if (!sketch.hasOwnPrimitive(targetId)) return null;
 	const curve = sketch.points.has(targetId) ? null : sketch.toGeoCurve(targetId);
@@ -28,9 +31,21 @@ export function addLeader(
 		along = getParamAtPoint(curve, Vec2.from(nearest));
 		if (!round) along = Math.min(1, Math.max(0, along));
 	}
-	const leader = new LeaderConstraint(sketch.nextId('c_leader'), targetId, text, along, { x: 10, y: 10 });
+	const leader = new LeaderConstraint(id, targetId, text, along, { x: 10, y: 10 });
+	if (below) leader.below = below;
 	const tip = leader.getTip(sketch);
 	if (!tip) return null;
 	if (at) leader.offset = { x: at.x - tip.x, y: at.y - tip.y };
-	return addConstraint(sketch, leader) ? leader : null;
+	return leader;
+}
+
+/** Adds a note with an arrow to a point or a curve of the sketch. */
+export function addLeader(
+	sketch: SketchDocument,
+	targetId: string,
+	text: string,
+	placement?: LeaderPlacement
+): LeaderConstraint | null {
+	const leader = createLeader(sketch, targetId, text, placement, sketch.nextId('c_leader'));
+	return leader && addConstraint(sketch, leader) ? leader : null;
 }

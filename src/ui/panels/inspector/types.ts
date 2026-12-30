@@ -1,3 +1,4 @@
+import type { ToolType } from '../../../canvas/tools/types';
 import type { SketchDocument } from '../../../model/sketch';
 import type { PrimitiveType } from '../../../model/primitives/base';
 
@@ -11,6 +12,7 @@ export interface InspectorContext {
 		validator?: (val: number) => boolean
 	): void;
 	requestRender?: () => void;
+	setTool?: (tool: ToolType) => void;
 	withoutSidebarRender?: (fn: () => void) => void;
 	getIcon?: (name: string) => string;
 	/** The name of the inspected primitive for the title of its card. */

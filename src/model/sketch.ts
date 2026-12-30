@@ -1,4 +1,5 @@
 import type { CircleDistanceMode } from '../math/circleDistance';
+import { centerMarkRing, findCenterMark, isSeparatePoint, setCenterMarks, turnCenterMarks } from './centerLines';
 import type { PreparedCopy } from './copyGeometry';
 import { canBeNamed, findByName, passName, renameEntity, restoreNames, serializeNames } from './entityNames';
 import type { SketchImage } from './image';
@@ -29,6 +30,7 @@ import {
 	type ConcentricConstraint,
 	MidpointConstraint,
 	type AngleConstraint,
+	type CenterMarkConstraint,
 	type PointToLineDistanceConstraint,
 	type SymmetryConstraint,
 	type CircularPatternConstraint,
@@ -1767,6 +1769,23 @@ export class SketchDocument {
 
 	setCircleOrArcRadius(entityId: string, newRadius: number): boolean {
 		return setCircleOrArcRadius(this, entityId, newRadius);
+	}
+
+	isSeparatePoint(pointId: string): boolean {
+		return isSeparatePoint(this, pointId);
+	}
+
+	/** Sets a center mark and those that are turned to the same center at the same distance upright again. */
+	setCenterMarksUpright(mark: CenterMarkConstraint): void {
+		turnCenterMarks(this, centerMarkRing(this, mark, this.getPoint(mark.aroundId ?? '')));
+	}
+
+	hasCenterMark(targetId: string): boolean {
+		return !!findCenterMark(this, targetId);
+	}
+
+	setCenterMark(targetId: string, shown: boolean): void {
+		setCenterMarks(this, [targetId], shown);
 	}
 
 	setArcAngle(arcId: string, newSweepDeg: number): boolean {

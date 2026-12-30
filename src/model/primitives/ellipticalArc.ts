@@ -13,7 +13,7 @@ import {
 	type PrimitiveTransformRenderOptions,
 } from './base';
 import { createEllipseSidebarFields } from './ellipse';
-import { PrimitivePanel, type IPrimitivePanel } from '../../ui/panels/primitives';
+import { createCenterMarkCheckbox, PrimitivePanel, type IPrimitivePanel } from '../../ui/panels/primitives';
 import { createSvgLine, createSvgPath, getEllipticalArcSvgPath } from '../../canvas/svg';
 import { AUX_AXIS_ATTRS, AUX_RAY_ATTRS, getPrimitiveStrokeAttrs, HIT_AREA_STROKE_ATTRS } from '../../canvas/styles';
 
@@ -229,6 +229,7 @@ export class SketchEllipticalArc implements ISketchPrimitive {
 		iconName: 'elliptical_arc',
 		fields: createEllipseSidebarFields(this),
 		pointLinks: [{ label: 'Center', getPointId: () => this.centerId }],
+		checkboxes: [createCenterMarkCheckbox(() => this.id)],
 		rows: [
 			{
 				label: 'Direction:',
