@@ -882,7 +882,11 @@ export class CanvasInteraction implements SelectInteractionHost {
 		const timeDelta = now - this.lastClickTime;
 		const distanceDelta = screen.distanceTo(this.lastClickPos);
 
-		if (this.activeTool === 'select' && !imageId && timeDelta >= 50 && timeDelta <= 400 && distanceDelta < 30) {
+		// The browser counts clicks by the speed set in the system. Its dblclick does not come when the first press
+		// has redrawn what is under the pointer.
+		const isDoubleClick = e.detail === 2 || (timeDelta >= 50 && timeDelta <= 400);
+
+		if (this.activeTool === 'select' && !imageId && isDoubleClick && distanceDelta < 30) {
 			this.lastClickTime = 0;
 			if (this.tryHandleDoubleClickAt(e, screen, clientPos, now)) {
 				return;

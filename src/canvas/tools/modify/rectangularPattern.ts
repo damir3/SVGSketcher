@@ -218,6 +218,7 @@ export class RectangularPatternTool extends BaseTool {
 		super();
 		this.popup = new ToolPopup<'dist1' | 'qty1' | 'dist2' | 'qty2'>({
 			className: 'pattern-popup rectangular-pattern-popup',
+			draggable: true,
 			fields: [
 				{
 					id: 'dist1',

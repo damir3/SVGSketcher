@@ -54,6 +54,7 @@ export class ChamferTool extends BaseTool {
 		super();
 		this.popup = new ToolPopup<'dist1' | 'dist2' | 'angle' | 'flip'>({
 			className: 'chamfer-popup',
+			draggable: true,
 			defaultOffset: new Vec2(200, 40),
 			fields: [
 				{

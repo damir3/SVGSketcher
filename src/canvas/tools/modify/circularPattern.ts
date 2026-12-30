@@ -213,6 +213,7 @@ export class CircularPatternTool extends BaseTool {
 		super();
 		this.popup = new ToolPopup<'angle' | 'quantity'>({
 			className: 'pattern-popup circular-pattern-popup',
+			draggable: true,
 			bboxOffset: new Vec2(150, 0),
 			fields: [
 				{

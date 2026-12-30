@@ -17,6 +17,7 @@ export class LeaderTool extends BaseTool {
 	readonly keepPreviewOutsideCanvas = true;
 	readonly popup = new ToolPopup<'text' | 'below'>({
 		className: 'leader-popup',
+		draggable: true,
 		defaultOffset: { x: 0, y: 0 },
 		fields: [
 			{ id: 'text', label: 'Text', type: 'text', placeholder: '5×45°' },

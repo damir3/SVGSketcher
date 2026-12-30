@@ -8,6 +8,7 @@ import type {
 import type { SketchDocument } from '../model/sketch';
 import type { Vec2 } from '../math/vector';
 import { updateExpressionPreview } from './expression-preview';
+import { makePopupDraggable, placeDraggedPopup } from './popup-drag';
 
 export type EditableConstraint =
 	| DistanceConstraint
@@ -30,6 +31,10 @@ export class DimensionModal {
 		this.modalEl = document.createElement('div');
 		this.modalEl.className = 'dimension-popup hidden';
 		document.body.appendChild(this.modalEl);
+		makePopupDraggable(this.modalEl, place => {
+			this.modalEl.style.transform = 'none';
+			placeDraggedPopup(this.modalEl, place);
+		});
 
 		this.bindEvents();
 	}

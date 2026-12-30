@@ -43,6 +43,7 @@ export class FilletTool extends BaseTool {
 		super();
 		this.popup = new ToolPopup<'radius'>({
 			className: 'fillet-popup',
+			draggable: true,
 			defaultOffset: new Vec2(150, 40),
 			fields: [
 				{

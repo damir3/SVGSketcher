@@ -3,6 +3,7 @@ import { parseNumericOrExpression, getExpressionIfValid } from '../math/expressi
 import type { SketchDocument } from '../model/sketch';
 import { updateExpressionPreview } from './expression-preview';
 import type { AABB } from '../math/aabb';
+import { makePopupDraggable, placeDraggedPopup, type PopupPlace } from './popup-drag';
 
 export type ScreenBoundingBox = AABB;
 
@@ -30,6 +31,8 @@ export interface ToolPopupOptions<TFieldId extends string = string> {
 	defaultOffset?: { x: number; y: number };
 	bboxOffset?: { x: number; y: number };
 	onKeyDown?: (e: KeyboardEvent) => boolean | void;
+	/** For a popup that does not follow the cursor. */
+	draggable?: boolean;
 }
 
 export const POPUP_LOCK_ICON = `<svg xmlns="http://www.w3.org/2000/svg" height="14px" viewBox="0 -960 960 960" width="14px" fill="currentColor"><path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm296.5-143.5Q560-327 560-360t-23.5-56.5Q513-440 480-440t-56.5 23.5Q400-393 400-360t23.5 56.5Q447-280 480-280t56.5-23.5ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z"/></svg>`;
@@ -56,6 +59,8 @@ export class ToolPopup<TFieldId extends string = string> {
 	protected _isOpen = false;
 	protected defaultOffset: { x: number; y: number };
 	protected bboxOffset: { x: number; y: number };
+	/** Where the user dragged the popup to. It stays there until it closes. */
+	private moved?: PopupPlace;
 
 	public onChange?: (fieldId: TFieldId, value: number | string | boolean) => void;
 	public onLockChange?: (fieldId: TFieldId, locked: boolean) => void;
@@ -234,6 +239,11 @@ export class ToolPopup<TFieldId extends string = string> {
 		}
 
 		this.setupEvents();
+		if (options.draggable) {
+			makePopupDraggable(this.container, place => {
+				if (this._isOpen) this.moved = placeDraggedPopup(this.container, place);
+			});
+		}
 		this.updateAllEvalPreviews();
 	}
 
@@ -265,6 +275,7 @@ export class ToolPopup<TFieldId extends string = string> {
 
 	public hide(): void {
 		this._isOpen = false;
+		this.moved = undefined;
 		if (!this.container) return;
 		this.container.classList?.add?.('hidden');
 		this.setError(false);
@@ -302,6 +313,10 @@ export class ToolPopup<TFieldId extends string = string> {
 
 	public updatePosition(posOrBBox: Vec2 | ScreenBoundingBox): void {
 		if (!this._isOpen || !this.container || typeof window === 'undefined') return;
+		if (this.moved) {
+			placeDraggedPopup(this.container, this.moved);
+			return;
+		}
 
 		const popupWidth = this.container.offsetWidth || 190;
 		const popupHeight = this.container.offsetHeight || 130;

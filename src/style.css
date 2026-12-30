@@ -1632,6 +1632,49 @@ body {
 	flex-shrink: 0;
 }
 
+/* --- DRAGGED POPUPS --- */
+/* Dragged by its labels and by what is between its fields. The bar tells of it. */
+.popup-draggable,
+.popup-draggable .tool-popup-label,
+.popup-draggable .dim-unit {
+	cursor: grab;
+}
+
+.popup-draggable {
+	touch-action: none;
+	transition: opacity 0.12s;
+}
+
+.popup-draggable::before {
+	content: "";
+	flex: none;
+	align-self: center;
+	width: 28px;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--border-strong);
+}
+
+.dimension-popup.popup-draggable::before {
+	width: 3px;
+	height: 18px;
+	margin-left: 2px;
+}
+
+/* Held down, it shows what is under it. Dragged, it also has to show where it goes. */
+.popup-draggable.popup-pressed {
+	opacity: 0.22;
+}
+
+.popup-draggable.popup-dragging {
+	opacity: 0.5;
+}
+
+.popup-draggable.popup-dragging,
+.popup-draggable.popup-dragging * {
+	cursor: grabbing;
+}
+
 /* --- UNIFIED TOOL POPUP --- */
 .tool-popup {
 	position: fixed;

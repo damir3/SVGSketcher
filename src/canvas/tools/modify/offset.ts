@@ -48,6 +48,7 @@ export class OffsetTool extends BaseTool {
 		super();
 		this.popup = new ToolPopup<'dist1' | 'dist2' | 'flip'>({
 			className: 'offset-popup chamfer-popup',
+			draggable: true,
 			fields: [
 				{
 					id: 'dist1',
