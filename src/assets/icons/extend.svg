@@ -1,10 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24px" height="24px" viewBox="0 0 24 24" fill="none">
-  <!-- Boundary line -->
-  <line x1="20" y1="3" x2="20" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-  <!-- Base line -->
-  <line x1="3" y1="12" x2="11" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-  <!-- Extension dashed line -->
-  <line x1="11" y1="12" x2="19" y2="12" stroke="var(--icon-accent, #0284c7)" stroke-width="1.5" stroke-dasharray="2 2" stroke-linecap="round" />
-  <!-- Arrowhead pointing to boundary -->
-  <path d="M 15 8 L 19 12 L 15 16" stroke="var(--icon-accent, #0284c7)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <path d="M2 17L7 14.5M21 3V21" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+  <path d="M7 14.5L19 8.5M13.6 6.7L19 8.5L17.2 13.9" stroke="var(--icon-accent, #0284c7)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="7" cy="14.5" r="2.1" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
 </svg>

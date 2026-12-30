@@ -185,6 +185,17 @@ describe('ConstraintPanel Integration', () => {
 		assert.ok(html.includes('Radius'), 'Should have Radius in title/label');
 		assert.ok(html.includes('25 mm'), 'Should have 25 mm value');
 		assert.ok(html.includes('insp-cpanel-seg-btn'), 'Should have segmented control buttons');
+
+		mockCtx.getIcon = (name: string) => `<svg data-icon="${name}"></svg>`;
+		const withIcons = c.sidebarPanel.render(mockCtx);
+		assert.match(withIcons, /data-opt-id="radius" aria-pressed="true"[^>]*aria-label="Radius"><svg data-icon="radius"/);
+		assert.match(withIcons, /aria-label="Diameter"><svg data-icon="diameter"/);
+		assert.match(withIcons, /class="panel-card-icon"><svg data-icon="radius"/);
+
+		c.displayMode = 'diameter';
+		const diameter = c.sidebarPanel.render(mockCtx);
+		assert.match(diameter, /data-opt-id="diameter" aria-pressed="true"/);
+		assert.match(diameter, /class="panel-card-icon"><svg data-icon="diameter"/);
 	});
 
 	it('CircularPatternConstraint renders distribution, angle, quantity, and suppression', () => {
@@ -199,6 +210,17 @@ describe('ConstraintPanel Integration', () => {
 		const html = c.sidebarPanel.render(mockCtx);
 		assert.ok(html.includes('Circular Pattern'), 'Should have title');
 		assert.ok(html.includes('Distribution'), 'Should have distribution segmented control');
+		assert.ok(html.includes('>Partial</button>'), 'Shows the option label without an icon provider');
+		const withIcons = c.sidebarPanel.render({
+			...mockCtx,
+			getIcon: (name: string) => `<svg data-icon="${name}"></svg>`,
+		});
+		assert.match(
+			withIcons,
+			/data-opt-id="full" aria-pressed="true"[^>]*aria-label="Full"><svg data-icon="circular_pattern_full"/
+		);
+		assert.match(withIcons, /aria-label="Partial"><svg data-icon="circular_pattern_partial"/);
+		assert.match(withIcons, /aria-label="Symmetric"><svg data-icon="circular_pattern_symmetric"/);
 		assert.ok(html.includes('Quantity'), 'Should have quantity field');
 		assert.ok(html.includes('Suppression'), 'Should have suppression checkbox');
 	});
@@ -233,6 +255,18 @@ describe('ConstraintPanel Integration', () => {
 		const html = c.sidebarPanel.render(mockCtx);
 		assert.ok(html.includes('Rectangular Pattern'), 'Should have title');
 		assert.ok(html.includes('AXIS 1'), 'Should have AXIS 1 section header');
+		const withIcons = c.sidebarPanel.render({
+			...mockCtx,
+			getIcon: (name: string) => `<svg data-icon="${name}"></svg>`,
+		});
+		assert.match(
+			withIcons,
+			/data-ctrl-idx="0" data-opt-id="one_direction" aria-pressed="true"[^>]*><svg data-icon="rectangular_pattern_one_direction"/
+		);
+		assert.match(
+			withIcons,
+			/data-ctrl-idx="1" data-opt-id="symmetric" aria-pressed="true"[^>]*><svg data-icon="rectangular_pattern_symmetric"/
+		);
 		assert.ok(html.includes('AXIS 2'), 'Should have AXIS 2 section header');
 		assert.ok(html.includes('Distance'), 'Should have distance fields');
 		assert.ok(html.includes('Quantity'), 'Should have quantity fields');

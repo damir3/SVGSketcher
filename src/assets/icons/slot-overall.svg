@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24px" height="24px" viewBox="0 0 24 24" fill="none">
-  <rect x="2" y="6.5" width="20" height="11" rx="5.5" ry="5.5" stroke="currentColor" stroke-width="1.5"/>
-  <line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2" opacity="0.6"/>
-  <circle cx="2" cy="12" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5"/>
-  <circle cx="22" cy="12" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5"/>
-  <circle cx="12" cy="6.5" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <rect x="2.5" y="9.5" width="19" height="11" rx="5.5" stroke="currentColor" stroke-width="1.65"/>
+  <path d="M2.5 11V3M21.5 11V3M2.5 5.5H21.5" stroke="var(--icon-accent, #0284c7)" stroke-width="1.25" stroke-linecap="round"/>
+  <circle cx="2.5" cy="15" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
+  <circle cx="21.5" cy="15" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
 </svg>

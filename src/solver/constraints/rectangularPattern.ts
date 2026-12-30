@@ -17,6 +17,7 @@ import {
 	type ConstraintRenderContext,
 } from './renderContext';
 import { ConstraintPanel } from '../../ui/panels/constraints/constraintPanel';
+import { rectangularPatternDirections } from '../../ui/panels/patternOptions';
 import { parseNumericOrExpression, getExpressionIfValid } from '../../math/expression';
 import { Vec2 } from '../../math/vector';
 
@@ -365,10 +366,7 @@ export class RectangularPatternConstraint extends BasePatternConstraint<Rectangu
 					segmentedControls: [
 						{
 							label: 'Direction',
-							options: [
-								{ id: 'one_direction', label: 'One Direction' },
-								{ id: 'symmetric', label: 'Symmetric' },
-							],
+							options: rectangularPatternDirections,
 							getCurrent: () => this[dirKey],
 							onSelect: (dir: string, context: any) => {
 								context.sketch.updateRectangularPattern(this.id, {

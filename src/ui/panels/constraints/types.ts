@@ -1,3 +1,4 @@
+import type { SegmentedOption } from '../inspector/segmentedControl';
 import type { InspectorContext } from '../inspector/types';
 import type { BaseConstraint } from '../../../solver/constraints/base';
 
@@ -26,14 +27,11 @@ export interface ConstraintFieldConfig {
 	onChange?: (val: any, context: InspectorContext) => void;
 }
 
-export interface ConstraintSegmentedOption<T extends string = string> {
-	id: T;
-	label: string;
-}
+export type ConstraintSegmentedOption<T extends string = string> = SegmentedOption<T>;
 
 export interface ConstraintSegmentedControl<T extends string = string> {
 	label: string;
-	options: ConstraintSegmentedOption<T>[];
+	options: readonly ConstraintSegmentedOption<T>[];
 	isVisible?: (context: InspectorContext) => boolean;
 	getCurrent: (context: InspectorContext) => T;
 	onSelect: (val: T, context: InspectorContext) => void;

@@ -24,6 +24,7 @@ import {
 } from '../solver/constraints';
 import { isAnnotationEnabled } from '../settings/preferences';
 import { ICONS } from './icons';
+import { constraintIconName } from './constraintIcons';
 import { bindNameTitle, editName, renderNameTitle } from './panels/inspector/nameTitle';
 import type { IInspectable, InspectorContext } from './panels/inspector/types';
 import type { IConstraint } from '../solver/types';
@@ -31,37 +32,6 @@ import type { ConfirmConstraintDelete } from './delete-constraint-dialog';
 
 const CHEVRON_DOWN_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
 const MAX_SELECTED_INSPECTOR_ITEMS = 200;
-
-const CONSTRAINT_ICON_MAP: Record<string, string> = {
-	fixed: ICONS.fixed,
-	coincident: ICONS.coincident,
-	horizontal: ICONS.horizontal,
-	vertical: ICONS.vertical,
-	distance: ICONS.distance,
-	point_to_line_distance: ICONS.distance,
-	angle: ICONS.angle,
-	radius: ICONS.circle,
-	equal_length: ICONS.equal,
-	equal_radius: ICONS.equal,
-	parallel: ICONS.parallel,
-	collinear: ICONS.collinear,
-	perpendicular: ICONS.perpendicular,
-	tangent_line_circle: ICONS.tangent,
-	tangent_circle_circle: ICONS.tangent,
-	concentric: ICONS.concentric,
-	point_on_line: ICONS.pointOnLine,
-	point_on_circle: ICONS.pointOnLine,
-	point_on_ellipse: ICONS.pointOnLine,
-	point_on_spline: ICONS.pointOnLine,
-	midpoint: ICONS.midpoint,
-	symmetry: ICONS.symmetry,
-	circular_pattern: ICONS.circular_pattern,
-	rectangular_pattern: ICONS.rectangular_pattern,
-	offset: ICONS.offsetOneSide,
-	leader: ICONS.leader,
-	center_mark: ICONS.centerline,
-	centerline: ICONS.centerline,
-};
 
 export class Sidebar {
 	private container: HTMLElement;
@@ -741,7 +711,7 @@ export class Sidebar {
 		return `
 			<div class="tree-item constraint-item ${isSelected ? 'selected' : ''}" data-type="constraint" data-id="${c.id}">
 				<div class="tree-item-info">
-					<span class="tree-icon">${c instanceof CircularPatternConstraint && c.isReadOnly ? ICONS.polygon : this.getConstraintIcon(c.type)}</span>
+					<span class="tree-icon">${ICONS[constraintIconName(c)]}</span>
 					<span class="tree-name" title="${name}">${this.sketch.getName(c.id) ?? name}</span>
 					${valBadge}
 					${linkedEntitiesHtml}
@@ -760,10 +730,6 @@ export class Sidebar {
 			return this.sketch.splines.get(id)?.splineType === 'control' ? ICONS.spline_control : ICONS.spline_fit;
 		}
 		return ICONS[type] ?? ICONS.point;
-	}
-
-	private getConstraintIcon(type: string): string {
-		return CONSTRAINT_ICON_MAP[type] ?? ICONS.coincident;
 	}
 
 	private bindEvents(): void {

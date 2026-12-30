@@ -1,8 +1,7 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<svg width="24px" height="24px" viewBox="0 0 24 24" fill="none" version="1.1" id="svg2"
-  xmlns="http://www.w3.org/2000/svg"
-  xmlns:svg="http://www.w3.org/2000/svg">
-  <polygon points="12.04,2.12 2.61,8.91 6.16,19.97 17.78,20.02 21.41,8.98 " stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" id="polygon1" transform="translate(0,0.92998837)" />
-  <circle cx="12" cy="12.929988" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5" id="circle1" />
-  <circle cx="19.59" cy="15.429988" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5" id="circle2" />
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <path d="M12 3L21.51 9.91L17.88 21.09H6.12L2.49 9.91Z" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M21.51 9.91L17.88 21.09" stroke="var(--icon-accent, #0284c7)" stroke-width="2.15" stroke-linecap="round"/>
+  <path d="M12 13L19.695 15.5" stroke="var(--icon-accent, #0284c7)" stroke-width="1.75" stroke-linecap="round"/>
+  <circle cx="12" cy="13" r="2.2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
+  <circle cx="19.695" cy="15.5" r="1.95" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
 </svg>

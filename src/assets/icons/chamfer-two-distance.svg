@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24px" height="24px" viewBox="0 0 24 24" fill="none">
-  <line x1="22" y1="22" x2="22" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-  <line x1="2" y1="2" x2="14" y2="2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-  <line x1="14" y1="2" x2="22" y2="14" stroke="var(--icon-accent, #0284c7)" stroke-width="1.5" stroke-linecap="round" />
-  <circle cx="22" cy="14" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5"/>
-  <circle cx="14" cy="2" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <path d="M2 3H6M21 11V22" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+  <path d="M6 3H21V11" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="2 2" opacity="0.65"/>
+  <path d="M3 11V15M3 13H12M12 11V15M14 16H18M16 16V21M14 21H18" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+  <path d="M6 3L21 11" stroke="var(--icon-accent, #0284c7)" stroke-width="2.3" stroke-linecap="round"/>
+  <circle cx="6" cy="3" r="1.85" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
+  <circle cx="21" cy="11" r="1.85" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
 </svg>

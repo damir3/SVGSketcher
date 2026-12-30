@@ -6,6 +6,7 @@ import type { ToolContext, ToolMouseEvent } from '../types';
 import type { HoverTarget, FindHoverTargetOptions } from '../hoverTarget';
 import { Vec2 } from '../../../math/vector';
 import { ModifyToolPanel } from '../../../ui/panels/tools';
+import { circularPatternDistributions } from '../../../ui/panels/patternOptions';
 import { ToolPopup, type ScreenBoundingBox } from '../../../ui/tool-popup';
 import {
 	calculateObjectsCentroid,
@@ -89,11 +90,7 @@ export class CircularPatternTool extends BaseTool {
 			{
 				type: 'segmented',
 				label: 'Distribution',
-				options: [
-					{ id: 'full', label: 'Full' },
-					{ id: 'partial', label: 'Partial' },
-					{ id: 'symmetric', label: 'Symmetric' },
-				],
+				options: circularPatternDistributions,
 				getValue: () => this.state?.distribution ?? 'full',
 				onSelect: val => {
 					if (this.state) {

@@ -16,6 +16,7 @@ import {
 	togglePatternCheckboxAtScreen,
 } from './utils';
 import { ModifyToolPanel } from '../../../ui/panels/tools';
+import { rectangularPatternDirections } from '../../../ui/panels/patternOptions';
 import { ToolPopup, type ScreenBoundingBox } from '../../../ui/tool-popup';
 
 export interface RectangularPatternState {
@@ -118,10 +119,7 @@ export class RectangularPatternTool extends BaseTool {
 					{
 						type: 'segmented' as const,
 						label: 'Direction',
-						options: [
-							{ id: 'one_direction', label: 'One Direction' },
-							{ id: 'symmetric', label: 'Symmetric' },
-						],
+						options: rectangularPatternDirections,
 						getValue: () => this.state?.[dirKey] ?? 'one_direction',
 						onSelect: (val: string) => {
 							if (this.state) {

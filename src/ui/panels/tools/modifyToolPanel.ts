@@ -1,3 +1,4 @@
+import { renderSegmentedControl, type SegmentedOption } from '../inspector/segmentedControl';
 import type { IToolPanel } from './types';
 import { getToolIcon } from './iconProvider';
 import { escapeHtml } from '../inspector/inlineValueControl';
@@ -20,7 +21,7 @@ export type ModifyParamItem =
 	| {
 			type: 'segmented';
 			label: string;
-			options: Array<{ id: string; label: string }>;
+			options: readonly SegmentedOption[];
 			isVisible?: () => boolean;
 			getValue: () => string;
 			onSelect: (val: string) => void;
@@ -113,21 +114,7 @@ export class ModifyToolPanel implements IToolPanel {
 					if (param.isVisible && !param.isVisible()) return '';
 
 					if (param.type === 'segmented') {
-						const current = param.getValue();
-						return `
-							<div class="pattern-param-row">
-								<label class="pattern-param-label">${param.label}</label>
-								<div class="pattern-segmented-control" role="group" aria-label="${param.label}">
-									${param.options
-										.map(
-											opt => `
-										<button type="button" class="seg-btn ${opt.id === current ? 'active' : ''}" data-param-idx="${idx}" data-seg-id="${opt.id}" aria-pressed="${opt.id === current}">${opt.label}</button>
-									`
-										)
-										.join('')}
-								</div>
-							</div>
-						`;
+						return renderSegmentedControl(param, param.getValue(), idx, 'tool', getToolIcon);
 					}
 
 					if (param.type === 'field') {

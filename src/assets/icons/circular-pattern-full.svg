@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <circle cx="12" cy="12" r="8.2" stroke="var(--icon-accent, #0284c7)" stroke-width="1.75"/>
+  <circle cx="12" cy="3.8" r="2.7" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.75"/>
+  <circle cx="20.2" cy="12" r="2.3" fill="var(--bg-surface, #ffffff)" stroke="currentColor" stroke-width="1.5"/>
+  <circle cx="12" cy="20.2" r="2.3" fill="var(--bg-surface, #ffffff)" stroke="currentColor" stroke-width="1.5"/>
+  <circle cx="3.8" cy="12" r="2.3" fill="var(--bg-surface, #ffffff)" stroke="currentColor" stroke-width="1.5"/>
+  <circle cx="12" cy="12" r="1.65" fill="currentColor"/>
+</svg>

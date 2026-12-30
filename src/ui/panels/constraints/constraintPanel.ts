@@ -1,3 +1,4 @@
+import { renderSegmentedControl } from '../inspector/segmentedControl';
 import {
 	bindInlineValueControl,
 	escapeHtml,
@@ -8,42 +9,13 @@ import { isAnnotationEnabled } from '../../../settings/preferences';
 import { captionParts, setDimensionCaption } from '../../../model/dimensionCaption';
 import type { InspectorContext, ISidebarPanel } from '../inspector/types';
 import type { BaseConstraint } from '../../../solver/constraints/base';
-import type { ConstraintType } from '../../../solver/types';
+import { constraintIconName } from '../../constraintIcons';
 import type {
 	ConstraintPanelOptions,
 	ConstraintSegmentedControl,
 	ConstraintFieldConfig,
 	ConstraintCheckboxConfig,
 } from './types';
-
-const CONSTRAINT_ICON_NAMES: Partial<Record<ConstraintType, string>> = {
-	fixed: 'fixed',
-	coincident: 'coincident',
-	horizontal: 'horizontal',
-	vertical: 'vertical',
-	distance: 'distance',
-	point_to_line_distance: 'distance',
-	angle: 'angle',
-	radius: 'circle',
-	equal_length: 'equal',
-	equal_radius: 'equal',
-	parallel: 'parallel',
-	collinear: 'collinear',
-	perpendicular: 'perpendicular',
-	tangent_line_circle: 'tangent',
-	tangent_circle_circle: 'tangent',
-	concentric: 'concentric',
-	point_on_line: 'pointOnLine',
-	point_on_circle: 'pointOnLine',
-	point_on_ellipse: 'pointOnLine',
-	point_on_spline: 'pointOnLine',
-	midpoint: 'midpoint',
-	symmetry: 'symmetry',
-	circular_pattern: 'circular_pattern',
-	rectangular_pattern: 'rectangular_pattern',
-	offset: 'offsetOneSide',
-	center_mark: 'centerline',
-};
 
 export class ConstraintPanel implements ISidebarPanel {
 	private options: ConstraintPanelOptions;
@@ -84,21 +56,7 @@ export class ConstraintPanel implements ISidebarPanel {
 
 	private renderSegmentedControl(sc: ConstraintSegmentedControl, globalIdx: number, context: InspectorContext): string {
 		if (sc.isVisible && !sc.isVisible(context)) return '';
-		const current = sc.getCurrent(context);
-		return `
-			<div class="pattern-param-row">
-				<label class="pattern-param-label">${sc.label}</label>
-				<div class="pattern-segmented-control" role="group" aria-label="${sc.label}">
-					${sc.options
-						.map(
-							opt => `
-						<button type="button" class="seg-btn insp-cpanel-seg-btn ${opt.id === current ? 'active' : ''}" data-ctrl-idx="${globalIdx}" data-opt-id="${opt.id}" aria-pressed="${opt.id === current}">${opt.label}</button>
-					`
-						)
-						.join('')}
-				</div>
-			</div>
-		`;
+		return renderSegmentedControl(sc, sc.getCurrent(context), globalIdx, 'constraint', context.getIcon);
 	}
 
 	private renderField(f: ConstraintFieldConfig, context: InspectorContext): string {
@@ -141,7 +99,7 @@ export class ConstraintPanel implements ISidebarPanel {
 
 		const explicitIconName =
 			typeof this.options.iconName === 'function' ? this.options.iconName(context) : this.options.iconName;
-		const iconName = explicitIconName ?? CONSTRAINT_ICON_NAMES[c.type] ?? c.type;
+		const iconName = explicitIconName ?? constraintIconName(c);
 		const iconHtml =
 			iconName && context.getIcon
 				? context.getIcon(iconName) || context.getIcon(iconName.replace(/_([a-z])/g, (_, g) => g.toUpperCase()))

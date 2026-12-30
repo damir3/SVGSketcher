@@ -8,6 +8,7 @@ import {
 	type ConstraintRenderContext,
 } from './renderContext';
 import { ConstraintPanel } from '../../ui/panels/constraints/constraintPanel';
+import { circularPatternDistributions } from '../../ui/panels/patternOptions';
 import { parseNumericOrExpression, getExpressionIfValid } from '../../math/expression';
 import { Vec2 } from '../../math/vector';
 
@@ -326,11 +327,7 @@ export class CircularPatternConstraint extends BasePatternConstraint<PatternCopy
 				{
 					label: 'Distribution',
 					isVisible: () => !this.isReadOnly,
-					options: [
-						{ id: 'full', label: 'Full' },
-						{ id: 'partial', label: 'Partial' },
-						{ id: 'symmetric', label: 'Symmetric' },
-					],
+					options: circularPatternDistributions,
 					getCurrent: () => this.distribution,
 					onSelect: (dist, context) => {
 						context.sketch.updateCircularPattern(this.id, {

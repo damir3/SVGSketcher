@@ -376,8 +376,8 @@ export class RadiusConstraint extends BaseConstraint {
 				{
 					label: 'Mode',
 					options: [
-						{ id: 'radius', label: 'Radius' },
-						{ id: 'diameter', label: 'Diameter' },
+						{ id: 'radius', label: 'Radius', iconName: 'radius' },
+						{ id: 'diameter', label: 'Diameter', iconName: 'diameter' },
 					],
 					getCurrent: () => this.displayMode ?? 'radius',
 					onSelect: (mode, context) => {

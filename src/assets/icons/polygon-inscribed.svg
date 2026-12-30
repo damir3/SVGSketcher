@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  <path d="M12 3 2.6 9.8 6.2 20.9h11.6l3.6-11.1Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-  <path d="M12 13V3" stroke="var(--icon-accent, #0284c7)" stroke-width="1.5"/>
-  <circle cx="12" cy="13" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width=".5"/>
-  <circle cx="12" cy="3" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width=".5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <path d="M12 3L21.51 9.91L17.88 21.09H6.12L2.49 9.91Z" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M12 13V3" stroke="var(--icon-accent, #0284c7)" stroke-width="1.7" stroke-linecap="round"/>
+  <circle cx="12" cy="13" r="2.2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
+  <circle cx="12" cy="3" r="1.9" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
 </svg>

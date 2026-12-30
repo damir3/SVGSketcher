@@ -1,8 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24px" height="24px" viewBox="0 0 24 24" fill="none">
-  <path d="M 3.9 16.7 A 9.5 4.8 -25 0 1 19.8 7.0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-  <circle cx="12" cy="12" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5"/>
-  <circle cx="3.9" cy="16.7" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5"/>
-  <circle cx="10.0" cy="7.7" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5"/>
-  <circle cx="19.8" cy="7.0" r="2" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <g transform="rotate(-28 12 12)">
+    <path d="M1.4 12A10.6 5.9 0 1 1 19.5 16.17" stroke="currentColor" stroke-width="1.95" stroke-linecap="round"/>
+    <path d="M19.5 16.17A10.6 5.9 0 0 1 1.4 12" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-dasharray="2 2.5" opacity="0.5"/>
+    <circle cx="1.4" cy="12" r="1.95" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
+    <circle cx="19.5" cy="16.17" r="1.95" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
+    <circle cx="12" cy="12" r="1.65" fill="var(--icon-accent, #0284c7)" stroke="var(--icon-outline, #0f172a)" stroke-width="0.65"/>
+  </g>
 </svg>
-

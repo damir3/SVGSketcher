@@ -56,6 +56,11 @@ import project from '../assets/icons/project.svg?raw';
 import mirror from '../assets/icons/mirror.svg?raw';
 import circularPattern from '../assets/icons/circular-pattern.svg?raw';
 import rectangularPattern from '../assets/icons/rectangular-pattern.svg?raw';
+import circularPatternFull from '../assets/icons/circular-pattern-full.svg?raw';
+import circularPatternPartial from '../assets/icons/circular-pattern-partial.svg?raw';
+import circularPatternSymmetric from '../assets/icons/circular-pattern-symmetric.svg?raw';
+import rectangularPatternOneDirection from '../assets/icons/rectangular-pattern-one-direction.svg?raw';
+import rectangularPatternSymmetric from '../assets/icons/rectangular-pattern-symmetric.svg?raw';
 import leader from '../assets/icons/leader.svg?raw';
 import textIcon from '../assets/icons/text.svg?raw';
 import textRectIcon from '../assets/icons/text-rect.svg?raw';
@@ -92,6 +97,11 @@ import concentric from '../assets/icons/concentric.svg?raw';
 import pointOnLine from '../assets/icons/point-on-line.svg?raw';
 import midpoint from '../assets/icons/midpoint.svg?raw';
 import symmetry from '../assets/icons/symmetry.svg?raw';
+import radius from '../assets/icons/radius.svg?raw';
+import diameter from '../assets/icons/diameter.svg?raw';
+import centerMark from '../assets/icons/center-mark.svg?raw';
+import centerlineConstraint from '../assets/icons/centerline-constraint.svg?raw';
+import ellipseAxis from '../assets/icons/ellipse-axis.svg?raw';
 
 import undo from '../assets/icons/undo.svg?raw';
 import redo from '../assets/icons/redo.svg?raw';
@@ -197,6 +207,11 @@ export const ICONS = {
 	image,
 	circular_pattern: circularPattern,
 	rectangular_pattern: rectangularPattern,
+	circular_pattern_full: circularPatternFull,
+	circular_pattern_partial: circularPatternPartial,
+	circular_pattern_symmetric: circularPatternSymmetric,
+	rectangular_pattern_one_direction: rectangularPatternOneDirection,
+	rectangular_pattern_symmetric: rectangularPatternSymmetric,
 
 	// Constraints
 	coincident,
@@ -216,6 +231,11 @@ export const ICONS = {
 	pointOnLine,
 	midpoint,
 	symmetry,
+	radius,
+	diameter,
+	centerMark,
+	centerlineConstraint,
+	ellipseAxis,
 
 	// General tools
 	undo,

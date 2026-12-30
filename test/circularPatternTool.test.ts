@@ -1,3 +1,4 @@
+import { setToolIconProvider } from '../src/ui/panels/tools/iconProvider';
 import { Vec2 } from '../src/math/vector';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,6 +53,31 @@ const makeEl = () => {
 };
 
 describe('CircularPatternTool & Panel Integration', () => {
+	it('shows the distribution and direction icons when creating patterns', () => {
+		setToolIconProvider(name => `<svg data-icon="${name}"></svg>`);
+		try {
+			const circular = new CircularPatternTool().sidebarPanel.render();
+			assert.match(
+				circular,
+				/data-seg-id="full" aria-pressed="true"[^>]*aria-label="Full"><svg data-icon="circular_pattern_full"/
+			);
+			assert.match(circular, /aria-label="Partial"><svg data-icon="circular_pattern_partial"/);
+			assert.match(circular, /aria-label="Symmetric"><svg data-icon="circular_pattern_symmetric"/);
+
+			const rectangular = new RectangularPatternTool().sidebarPanel.render();
+			assert.equal(
+				rectangular.match(/aria-label="One Direction"><svg data-icon="rectangular_pattern_one_direction"/g)?.length,
+				2
+			);
+			assert.equal(
+				rectangular.match(/aria-label="Symmetric"><svg data-icon="rectangular_pattern_symmetric"/g)?.length,
+				2
+			);
+		} finally {
+			setToolIconProvider(() => '');
+		}
+	});
+
 	it('updates panel card on state changes and enables Apply button', () => {
 		const sketch = new SketchDocument();
 		const p1 = sketch.addPoint({ x: 10, y: 10 });
