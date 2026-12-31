@@ -2930,6 +2930,10 @@ textarea.pattern-num-input {
 	animation: paramModalFadeIn 0.15s ease-out;
 }
 
+.param-modal-backdrop > .param-modal-dialog {
+	width: 1000px;
+}
+
 @keyframes paramModalFadeIn {
 	from {
 		opacity: 0;
@@ -3019,21 +3023,42 @@ textarea.pattern-num-input {
 .param-table-container {
 	min-height: 0;
 	overflow-y: auto;
-	scroll-padding-top: 36px;
+	scroll-padding-top: 28px;
 	border: 1px solid var(--border-color);
 	border-radius: 8px;
 	background: var(--bg-surface);
 }
 
+/* Text and rows are as large as in the sidebar.
+   Names and values have the width they need; expressions and comments share the rest. */
 .param-table {
 	width: 100%;
+	min-width: 640px;
+	table-layout: fixed;
 	border-collapse: collapse;
-	font-size: 13px;
+	font-size: 12px;
+}
+
+.param-table :is(th, td) {
+	box-sizing: border-box;
+	height: 28px;
+}
+
+.param-table th:nth-child(1) {
+	width: 170px;
+}
+
+.param-table th:nth-child(3) {
+	width: 160px;
+}
+
+.param-table th:last-child {
+	width: 34px;
 }
 
 .param-table th {
 	background-color: var(--bg-surface-elevated);
-	padding: 8px 10px;
+	padding: 0 10px;
 	font-weight: 600;
 	font-size: 11px;
 	text-transform: uppercase;
@@ -3049,7 +3074,7 @@ textarea.pattern-num-input {
 }
 
 .param-table td {
-	padding: 6px 10px;
+	padding: 0 4px;
 	border-bottom: 1px solid var(--bg-surface-hover);
 	vertical-align: middle;
 }
@@ -3061,10 +3086,11 @@ textarea.pattern-num-input {
 .param-cell-input {
 	width: 100%;
 	box-sizing: border-box;
-	padding: 5px 8px;
+	height: 24px;
+	padding: 0 5px;
 	border: 1px solid var(--border-strong);
 	border-radius: 5px;
-	font-size: 13px;
+	font-size: 12px;
 	font-family: monospace;
 	background-color: var(--bg-surface);
 	color: var(--text-primary);
@@ -3084,10 +3110,17 @@ textarea.pattern-num-input {
 }
 
 .param-cell-value {
+	overflow: hidden;
 	font-family: monospace;
 	font-weight: 600;
 	color: var(--text-primary);
-	font-size: 13px;
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.param-table td.param-cell-value {
+	padding-inline: 10px;
 }
 
 .param-val-error {
@@ -3108,12 +3141,18 @@ textarea.pattern-num-input {
 	cursor: pointer;
 	color: var(--text-muted);
 	width: 26px;
-	height: 26px;
+	height: 24px;
+	padding: 0;
 	border-radius: 4px;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	transition: all 0.15s ease;
+}
+
+.btn-param-row-delete svg {
+	width: 16px;
+	height: 16px;
 }
 
 .btn-param-row-delete:hover {

@@ -47,11 +47,11 @@ export class ParametersPopup {
 						<table class="param-table">
 							<thead>
 								<tr>
-									<th style="width: 22%">Name</th>
-									<th style="width: 32%">Expression</th>
-									<th style="width: 18%">Value</th>
-									<th style="width: 20%">Comment</th>
-									<th style="width: 8%; text-align: center;"></th>
+									<th>Name</th>
+									<th>Expression</th>
+									<th>Value</th>
+									<th>Comment</th>
+									<th></th>
 								</tr>
 							</thead>
 							<tbody id="param-table-body"></tbody>
@@ -190,7 +190,7 @@ export class ParametersPopup {
 			const value = graph?.values.get(name);
 			const error = graph?.errors.get(name);
 			row.value.classList.toggle('param-val-error', Boolean(error));
-			row.value.title = error ?? '';
+			row.value.title = error ?? (value === undefined ? '' : String(value));
 			row.value.textContent = error
 				? '! Error'
 				: value === undefined
