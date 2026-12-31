@@ -38,5 +38,6 @@ For a 60 × 40 mm plate with a centered Ø12 mm hole, use these operations in an
 
 - Use `measure` to verify critical dimensions and offsets. Check solver status and remaining degrees of freedom. For cut profiles, run `check_sketch` and inspect regions for open ends, duplicate cuts and missing holes. Distinguish intentional construction lines from the cut outline.
 - Use `screenshot` in a connected tab to inspect annotations. Headless mode has no screenshots, image placement or dimension labels in plain SVG exports.
+- For an engineering drawing on paper, add `set_sheet`, then `arrange_dimensions`, and look at it with `screenshot` and `view: "sheet"`. Ask the user for names, numbers, materials, roughness and tolerances; never make them up.
 - Use `save_copy` for an editable SVG with parameters and constraints. In headless mode unsaved changes disappear when the server stops. Use `export_drawing` for a separate plain SVG or DXF, with the requested units. Keep the editable source separate from exports and overwrite only when requested.
 - Report the files created, any unresolved geometry or export warnings, and assumptions that affect the result.

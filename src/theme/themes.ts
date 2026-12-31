@@ -295,6 +295,14 @@ export function themeCssVariables(theme: Theme): Record<string, string> {
 	return vars;
 }
 
+/** A theme that draws everything in one color on white paper. */
+export function inkTheme(ink: string): Theme {
+	const canvas = Object.fromEntries(
+		CANVAS_COLOR_TOKENS.map(token => [token, token === 'background' ? '#ffffff' : ink])
+	) as Record<CanvasColorToken, string>;
+	return { ...DEFAULT_THEME, canvas };
+}
+
 /**
  * Replaces canvas color variable references (`var(--canvas-…)`) with concrete
  * colors of the given theme, for markup that leaves the document (SVG export).

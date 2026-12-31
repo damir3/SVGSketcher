@@ -6,12 +6,16 @@ import type { SketchDocument } from '../../../model/sketch';
 import type { SketchSnapshot } from '../../../model/history';
 import type { Viewport } from '../../viewport';
 import type { RegionPick } from '../../regionPick';
+import { hitDetail, hitSheet, type SheetPick } from '../../sheetPick';
+import { moveDetail } from '../../../model/detailViews';
+import type { DrawingSheet } from '../../../model/sheet';
+import type { TitleBlockCell } from '../../../model/titleBlock';
 import type { SVGRenderer } from '../../renderer';
 import { getSelectionCount } from '../../../model/selection';
 import type { ISketchPrimitive, SketchLine } from '../../../model/types';
 import {
 	DistanceConstraint,
-	LeaderConstraint,
+	NoteConstraint,
 	RadiusConstraint,
 	RectangularPatternConstraint,
 } from '../../../solver/constraints';
@@ -41,6 +45,10 @@ export interface SelectInteractionHost {
 	activeToolInstance: ITool | null;
 	selectedImageId: string | null;
 	regionPick?: RegionPick;
+	sheetPick?: SheetPick;
+	/** The sheet as it was when the user took hold of it. */
+	sheetDragState?: { sheet: DrawingSheet; startScreen: Vec2; detail?: { letter: string; isPart: boolean } } | null;
+	onEditSheetCell?: (cell: TitleBlockCell) => void;
 	lastMouseScreen: Vec2;
 	onEditDimension?: (constraint: any, screenPos: Vec2) => void;
 	isDraggingPoint: boolean;
@@ -219,9 +227,9 @@ export class SelectTool extends BaseTool {
 			if (!onEditDimension) return false;
 			sketch.selectEntity(constraint.id, 'constraint', false);
 			host.render();
-			if (constraint instanceof LeaderConstraint) {
+			if (constraint instanceof NoteConstraint) {
 				host.sidebar?.render();
-				host.sidebar?.container?.querySelector(`#insp-leader-text-${constraint.id}`)?.focus();
+				host.sidebar?.container?.querySelector(`#${constraint.editId}`)?.focus();
 				return true;
 			}
 			onEditDimension(constraint, clientPos);
@@ -285,6 +293,14 @@ export class SelectTool extends BaseTool {
 			if (host.activeTool === 'select') host.cancelDrawing();
 			return true;
 		}
+
+		const cell = host.sketch.sheet && hitSheet(host.sketch.sheet, host.viewport, screen)?.cell;
+		if (cell && host.onEditSheetCell) {
+			e.preventDefault();
+			e.stopPropagation();
+			host.onEditSheetCell(cell);
+			return true;
+		}
 		return false;
 	}
 
@@ -293,6 +309,7 @@ export class SelectTool extends BaseTool {
 			host.isDraggingPoint ||
 				host.isBoxSelecting ||
 				host.gizmoDragState ||
+				host.sheetDragState ||
 				host.textRotationDragState ||
 				host.textDragState
 		);
@@ -303,6 +320,10 @@ export class SelectTool extends BaseTool {
 		host.draggedPointId = null;
 		host.dragPointStartWorld = null;
 		host.curveDragState = null;
+		if (host.sheetDragState) {
+			if (host.hasDragged) host.sketch.sheet = host.sheetDragState.sheet;
+			host.sheetDragState = null;
+		}
 		host.isDraggingConstraint = false;
 		host.draggedConstraintId = null;
 		host.dragConstraintStartScreen = null;
@@ -531,8 +552,22 @@ export class SelectTool extends BaseTool {
 				host.svg?.classList?.add('is-dragging');
 				host.render();
 			} else {
+				const isPlainClick = host.activeTool === 'select' && !e.shiftKey && !e.metaKey && !e.ctrlKey;
+				const { sheet } = host.sketch;
+				const detail = hitDetail(host.sketch, host.viewport, screen);
+				if (isPlainClick && host.sheetPick && sheet && (detail || hitSheet(sheet, host.viewport, screen))) {
+					host.sketch.clearSelection();
+					host.regionPick?.clear();
+					host.sheetPick.set(true, detail?.letter);
+					host.sheetDragState = { sheet, startScreen: screen, ...(detail && { detail }) };
+					host.preDragSnapshot = host.sketch.takeSnapshot();
+					host.hasDragged = false;
+					host.render();
+					return;
+				}
+				host.sheetPick?.set(false);
 				SelectTool.beginBoxSelection(host, screen, Boolean(e.shiftKey));
-				if (host.activeTool === 'select' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+				if (isPlainClick) {
 					host.sketch.clearSelection();
 					host.render();
 				}
@@ -573,6 +608,20 @@ export class SelectTool extends BaseTool {
 				host.sketch.solve();
 			}
 			host.render();
+			return true;
+		}
+
+		if (host.sheetDragState) {
+			const { sheet, startScreen, detail } = host.sheetDragState;
+			if (screen.distanceTo(startScreen) > 3) host.hasDragged = true;
+			if (host.hasDragged) {
+				const start = host.viewport.screenToWorld(startScreen);
+				const by = world.clone().sub(start);
+				host.sketch.sheet = detail
+					? moveDetail(host.sketch, sheet, detail, by)
+					: { ...sheet, x: sheet.x + by.x, y: sheet.y + by.y };
+				host.render();
+			}
 			return true;
 		}
 
@@ -634,6 +683,11 @@ export class SelectTool extends BaseTool {
 		if (host.gizmoDragState) {
 			host.gizmoDragState = null;
 			host.render();
+		}
+		if (host.sheetDragState) {
+			host.sheetDragState = null;
+			if (!host.hasDragged) host.preDragSnapshot = null;
+			finishDragCleanup();
 		}
 		if (host.textRotationDragState) {
 			host.textRotationDragState = null;

@@ -4,7 +4,7 @@ export const toolTexts = {
 		title: 'Read the sketch',
 		description:
 			'The contents of the sketch by the IDs and names that edits take: parameters, curves with their points, dimensions, other constraints, and the closed areas (regions) with a point in each. ' +
-			'free marks a curve that can still move. approxArea is close, not exact.',
+			'free marks a curve that can still move. approxArea is close, not exact. sheet is the paper of an engineering drawing, with what its title block says and its detail views. symbols are surface finishes, tolerances and datums.',
 	},
 	measure: {
 		title: 'Measure',

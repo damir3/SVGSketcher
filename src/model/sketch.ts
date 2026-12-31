@@ -3,6 +3,9 @@ import { centerMarkRing, findCenterMark, isSeparatePoint, setCenterMarks, turnCe
 import type { PreparedCopy } from './copyGeometry';
 import { canBeNamed, findByName, passName, renameEntity, restoreNames, serializeNames } from './entityNames';
 import type { SketchImage } from './image';
+import { settleDetails } from './detailViews';
+import { type Hatch, readHatches, settleHatches } from './hatching';
+import { type DrawingSheet, readSheet } from './sheet';
 import { dropImpliedConstraints } from './impliedConstraints';
 import type { NumericalSolver, ParamManager } from '../solver/solver';
 import type { IConstraint, SolverResult } from '../solver/types';
@@ -261,6 +264,10 @@ export class SketchDocument {
 	parameters = new Map<string, SketchParameter>();
 	/** Names that the user or an agent gave, by ID. A name may be left here after its owner is gone: read them with getName. */
 	readonly names = new Map<string, string>();
+	/** The paper of an engineering drawing. Change it with setSheet, or in place while it is dragged. */
+	sheet: DrawingSheet | null = null;
+	/** Regions with thin lines across them. */
+	hatches: Hatch[] = [];
 
 	selection: SelectionState = {
 		pointIds: new Set(),
@@ -395,6 +402,8 @@ export class SketchDocument {
 	beginTransaction(): void {
 		this.batchDepth++;
 		if (this.batchDepth === 1) {
+			settleHatches(this);
+			settleDetails(this);
 			this.batchSnapshot = this.takeSnapshot();
 		}
 	}
@@ -445,6 +454,8 @@ export class SketchDocument {
 
 	pushHistory(coalesce = true): void {
 		if (this.batchDepth > 0) return;
+		settleHatches(this);
+		settleDetails(this);
 		this.history.pushState(this.takeSnapshot(), coalesce);
 	}
 
@@ -545,6 +556,8 @@ export class SketchDocument {
 			constraints: Array.from(this.constraints.values()).map(c => serializeConstraint(c)),
 			parameters: Array.from(this.parameters.values()).map(p => ({ ...p })),
 			...(names.length && { names }),
+			...(this.sheet && { sheet: this.sheet }),
+			...(this.hatches.length && { hatches: this.hatches }),
 			idCounter: this.idCounter,
 		};
 	}
@@ -578,6 +591,8 @@ export class SketchDocument {
 		}
 
 		restoreNames(this, snapshot.names);
+		this.sheet = readSheet(snapshot.sheet);
+		this.hatches = readHatches(snapshot.hatches);
 
 		this.counters.clear();
 		const idMaps: Array<Map<string, unknown>> = [
@@ -1900,6 +1915,8 @@ export class SketchDocument {
 		this.constraints.clear();
 		this.parameters.clear();
 		this.names.clear();
+		this.sheet = null;
+		this.hatches = [];
 		clearSelectionSets(this);
 		this.counters.clear();
 		this.onExternalReferencesChange?.();
@@ -1909,6 +1926,20 @@ export class SketchDocument {
 
 	clearSelection(): void {
 		clearSelection(this);
+	}
+
+	/** Hatches regions as one step to undo. */
+	setHatches(hatches: Hatch[]): void {
+		this.pushHistory(false);
+		this.hatches = hatches;
+		this.notify();
+	}
+
+	/** Lays a sheet of paper around the sketch, changes it, or takes it away, as one step to undo. */
+	setSheet(sheet: DrawingSheet | null): void {
+		this.pushHistory(false);
+		this.sheet = sheet;
+		this.notify();
 	}
 
 	getSelectedPrimitives(): ISketchPrimitive[] {

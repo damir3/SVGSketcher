@@ -25,6 +25,9 @@ import {
 import { isAnnotationEnabled } from '../settings/preferences';
 import { ICONS } from './icons';
 import { constraintIconName } from './constraintIcons';
+import { bindHatchControls, renderHatchControls } from './panels/hatchPanel';
+import { bindDetailPanel, renderDetailPanel } from './panels/detailPanel';
+import { bindSheetPanel, renderSheetPanel } from './panels/sheetPanel';
 import { bindNameTitle, editName, renderNameTitle } from './panels/inspector/nameTitle';
 import type { IInspectable, InspectorContext } from './panels/inspector/types';
 import type { IConstraint } from '../solver/types';
@@ -42,6 +45,8 @@ export class Sidebar {
 	private suppressRender = false;
 
 	onConfirmConstraintDelete?: ConfirmConstraintDelete;
+	/** Opens the dialog with the size and the scale of the sheet. */
+	onSetUpSheet?: () => void;
 
 	constructor(container: HTMLElement, sketch: SketchDocument, interaction?: CanvasInteraction) {
 		this.container = container;
@@ -194,7 +199,11 @@ export class Sidebar {
 
 		const totalSelectedCount = getSelectionCount(this.sketch);
 
-		if (totalSelectedCount === 0) return this.renderRegion();
+		if (totalSelectedCount === 0) {
+			const pick = this.interaction?.sheetPick;
+			if (!pick?.selected) return this.renderRegion();
+			return pick.detail ? renderDetailPanel(this.sketch, pick.detail) : renderSheetPanel(this.sketch);
+		}
 
 		if (totalSelectedCount === 1) {
 			if (activeTool === 'transform') return '';
@@ -221,6 +230,7 @@ export class Sidebar {
 				</div>
 				<div class="inspector-row"><span>Area:</span> <strong>${value} mm²</strong></div>
 				${holes.length ? `<div class="inspector-row" title="Not counted in the area"><span>Holes:</span> <strong>${holes.length}</strong></div>` : ''}
+				${renderHatchControls(this.sketch, region)}
 			</div>
 		`;
 	}
@@ -748,6 +758,13 @@ export class Sidebar {
 		});
 
 		this.bindCenterMarkControls();
+		bindSheetPanel(this.container, this.sketch, () => this.onSetUpSheet?.());
+		const pick = this.interaction?.sheetPick;
+		if (pick?.detail)
+			bindDetailPanel(this.container, this.sketch, pick.detail, letter => pick.set(letter !== null, letter));
+		const region = this.interaction?.regionPick?.region;
+		if (region)
+			bindHatchControls(this.container, this.sketch, region, () => this.interaction!.renderer.getVisibleRegions());
 
 		// Clear multi-selection button
 		this.container.querySelector<HTMLButtonElement>('#btn-clear-selection')?.addEventListener('click', e => {

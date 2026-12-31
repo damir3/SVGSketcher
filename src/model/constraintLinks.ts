@@ -27,7 +27,7 @@ import {
 	EllipseAxisConstraint,
 	EllipticalArcEndpointsConstraint,
 	OffsetConstraint,
-	LeaderConstraint,
+	NoteConstraint,
 	CenterLinesConstraint,
 	CircularPatternConstraint,
 	RectangularPatternConstraint,
@@ -219,6 +219,9 @@ export function remapRoundConstraint(c: IConstraint, fromId: string, toId: strin
 			data.circleId = replace(data.circleId);
 			break;
 		case 'leader':
+		case 'surface_finish':
+		case 'geometric_tolerance':
+		case 'datum_feature':
 			data.targetId = replace(data.targetId);
 			// A circle has places by angle, and an arc by the part of its length.
 			data.along = type === 'arc' ? 0.5 : -Math.PI / 4;
@@ -360,7 +363,7 @@ export function getConstraintsForEntity(sketch: SketchDocument, type: PrimitiveT
 		}
 		for (const c of sketch.constraints.values()) {
 			if (sketch.isSplineInternalConstraint(c)) continue;
-			if (c instanceof LeaderConstraint) {
+			if (c instanceof NoteConstraint) {
 				if (c.targetId === id) res.push(c);
 			} else if (c instanceof CenterLinesConstraint) {
 				if (c.entityIds.includes(id)) res.push(c);

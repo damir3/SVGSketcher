@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M6 8V2.5H18V8M6 17.5H3.5Q2 17.5 2 16V10Q2 8 4 8H20Q22 8 22 10V16Q22 17.5 20.5 17.5H18" stroke="currentColor" stroke-width="1.75"/>
+  <circle cx="18.5" cy="11.25" r="1.12" fill="var(--icon-accent, #0284c7)"/>
+  <path d="M6 14.5H18V21.5H6Z" stroke="var(--icon-accent, #0284c7)" stroke-width="1.8"/>
+  <path d="M9 18H15" stroke="var(--icon-accent, #0284c7)" stroke-width="1.4"/>
+</svg>

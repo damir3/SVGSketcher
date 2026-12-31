@@ -10,8 +10,20 @@ import {
 } from './styles';
 import { Vec2, type XY } from '../math/vector';
 
+let coordinateDigits = 1;
+
 export function fmtCoord(v: number | string): string {
-	return typeof v === 'number' ? (Number.isInteger(v) ? v.toString() : v.toFixed(1)) : String(v);
+	return typeof v === 'number' ? (Number.isInteger(v) ? v.toString() : v.toFixed(coordinateDigits)) : String(v);
+}
+
+/** A tenth of a pixel does for the screen. In a file it can be seen, as pixels may be large there. */
+export function withFineCoordinates<T>(draw: () => T): T {
+	coordinateDigits = 4;
+	try {
+		return draw();
+	} finally {
+		coordinateDigits = 1;
+	}
 }
 
 /**

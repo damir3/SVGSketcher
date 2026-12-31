@@ -1,3 +1,5 @@
+import { surfaceFinishes, toleranceKinds } from '../model/drawingSymbols';
+import { SHEET_FIELDS, SHEET_FORMATS } from '../model/sheetFormats';
 import type { SketchOperation } from './protocol';
 
 const example: SketchOperation[] = [
@@ -27,6 +29,15 @@ export const commandGuide = {
 			'{ "op": "place_dimension", "id", "at": [x, y] } puts the text of a dimension or a leader there, and its line along with it. A radius or a diameter turns around the center; an angle only changes how far it is from the vertex, an offset only slides along its line. get_sketch has label, where the text is now.',
 		arrange_dimensions:
 			'{ "op": "arrange_dimensions", "ids": [dimensions, leaders] } finds places clear of the curves and of each other, for all dimensions and leaders when ids are left out. Use it after drawing, in the same edit or later. Ask before you rearrange what the user has placed.',
+		add_surface_finish: `{ "op": "add_surface_finish", "to": a curve, "text": "Ra 3.2", "finish": ${surfaceFinishes.join(', ')}, "touch": [x, y], "at": [x, y], "as" } draws the symbol of ISO 1302 for the roughness of a surface, machined by default. Without at it stands on the curve, outside the part. Under a part and to the right of it the text could not be read so: there, and with at, it is at the end of an arrow. Take the values from the user: never make up a roughness or a tolerance.`,
+		add_tolerance: `{ "op": "add_tolerance", "to": a curve or a point, "kind", "value": "0.05", "diameter": true, "modifier": M or L, "datums": ["A", "B"], "touch", "at", "as" } draws a tolerance frame of ISO 1101 with an arrow. kind is one of ${toleranceKinds.join(', ')}. diameter puts Ø before the value, for a round zone.`,
+		add_datum:
+			'{ "op": "add_datum", "to": a curve, "letter": "A", "touch", "at", "as" } marks the surface that tolerances refer to. The next free letter when letter is left out. To change a symbol, remove it and add another; place_dimension and arrange_dimensions move symbols too.',
+		set_hatching:
+			'{ "op": "set_hatching", "at": [x, y], "angle": 45, "spacing": 3 } draws thin parallel lines across the closed region around a place, its holes left out, as where a part is cut through in a section. The hatching follows the region when its curves change. Parts that touch get other angles, such as 135. spacing is in millimeters: on the paper with a sheet, in the sketch without one. The regions in the answer tell which are hatched. "remove": true takes it away.',
+		set_sheet: `{ "op": "set_sheet", "format": ${Object.keys(SHEET_FORMATS).join(', ')}, "orientation": portrait or landscape, "scale": "auto" or such as "1:2", "at": [x, y], "fields": { … } } puts a sheet of paper with a frame and a title block around the drawing, for an engineering drawing on paper, or changes the one that is there: what is left out stays. The sketch keeps its real size, and the sheet is laid around it enlarged: at 1:2 an A3 sheet covers 840 × 594 mm. scale is auto for a new sheet: the largest one of ISO 5455 at which the drawing fits beside the title block. Others, such as "1:3", are for when the user wants one; ask for auto again after the drawing has grown. at is the lower left corner of the paper, only to put the drawing elsewhere than in the middle. fields are texts for ${SHEET_FIELDS.join(', ')}; "" empties one. Do not make up names, numbers or materials: ask the user, or leave them empty. drawingFits in the answer tells whether the drawing stays clear of the title block. "remove": true takes the sheet away.`,
+		set_detail:
+			'{ "op": "set_detail", "center": [x, y], "radius", "scale": "5:1", "at": [x, y], "letter" } shows a round part of the drawing larger elsewhere on the sheet, for what is too small to see there: a circle with a letter around the part, and a view such as "A (5:1)" at at, which finds a free place when left out. The view follows the drawing, has no dimensions of its own, and is seen on the page only. It needs a sheet. The next letter and twice the scale of the sheet or more by default. With the letter of a detail that is there, what is given changes; "remove": true takes it away.',
 		label_dimension:
 			'{ "op": "label_dimension", "id", "before", "after", "below" } writes around the value of a dimension, which goes on following the sketch: before "2×" gives 2×R8, before "H = " gives H = 65, and below is a second line under the dimension line. Never write the value itself. What is left out stays, and "" takes it away.',
 		add_leader:
@@ -105,6 +116,8 @@ export const commandGuide = {
 		'dryRun tries the edit and changes nothing. In a browser, picture with it shows what would come of it.',
 	'when done':
 		'check_sketch finds open contours, points that only seem to meet, constraints that are redundant or contradict each other, curves on top of each other, and labels that cannot be read.',
+	'an engineering drawing':
+		'Add dimensions, center marks and set_sheet, then arrange_dimensions: labels get places for the size they have on the paper. export_drawing with sheet writes the page. In a browser, screenshot with view: "sheet" shows it as it is printed.',
 	'to redraw a picture':
 		'Place it with match, then take a screenshot of an area at a time: lines of yours that lie beside those of the picture show what to correct. images: false in screenshot leaves pictures out. When you are done, ask the user whether the picture should stay.',
 	example,

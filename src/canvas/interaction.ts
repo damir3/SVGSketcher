@@ -16,9 +16,13 @@ import type {
 import type { IConstraint } from '../solver/types';
 import { SketchArc, SketchCircle, SketchLine, type ISketchPrimitive } from '../model/types';
 import { isRoundCurveLineType, type AuxiliaryLineType, type EditableLineType } from '../model/lineTypes';
-import { isAnnotationEnabled } from '../settings/preferences';
+import { isToolEnabled } from '../settings/preferences';
 import { showToast } from '../ui/toast';
 import { RegionPick } from './regionPick';
+import { SheetPick } from './sheetPick';
+import { findDetail, withDetail } from '../model/detailViews';
+import { sheetBounds } from '../model/sheet';
+import type { TitleBlockCell } from '../model/titleBlock';
 import { renderAlignment } from './snapPreview';
 import { HighlightManager } from './highlightManager';
 import {
@@ -170,6 +174,10 @@ export class CanvasInteraction implements SelectInteractionHost {
 	private regionHoverPoint: Vec2 | null = null;
 	/** The closed region that the inspector tells about while nothing is selected. */
 	readonly regionPick = new RegionPick();
+	/** Whether the inspector shows the sheet of the drawing. Nothing is selected then. */
+	readonly sheetPick = new SheetPick();
+	sheetDragState: SelectInteractionHost['sheetDragState'] = null;
+	onEditSheetCell?: (cell: TitleBlockCell) => void;
 	snapReferences?: SnapReferences;
 
 	private isSnapModifier(e: MouseEvent | KeyboardEvent): boolean {
@@ -401,6 +409,11 @@ export class CanvasInteraction implements SelectInteractionHost {
 		this.renderer = renderer;
 		renderer.regionPick = this.regionPick;
 		this.regionPick.onChange = () => this.sidebar?.render();
+		renderer.sheetPick = this.sheetPick;
+		this.sheetPick.onChange = () => {
+			this.sidebar?.render();
+			this.render();
+		};
 		this.highlightManager = new HighlightManager(this.svg, () => this.createToolContext());
 		this.tools = createToolMap((id, byLink) => this.onReplaceImage?.(id, byLink));
 
@@ -408,6 +421,9 @@ export class CanvasInteraction implements SelectInteractionHost {
 		this.sketch.onChange(() => {
 			this.updateConstructionState();
 			if (getSelectionCount(this.sketch)) this.regionPick.clear();
+			const { detail } = this.sheetPick;
+			const isGone = !this.sketch.sheet || (detail !== null && !findDetail(this.sketch.sheet, detail));
+			if (getSelectionCount(this.sketch) || isGone) this.sheetPick.set(false);
 		});
 		this.setTool(this.activeTool);
 	}
@@ -436,7 +452,7 @@ export class CanvasInteraction implements SelectInteractionHost {
 	setTool(tool: ToolType): void {
 		if (this.isSettingTool) return;
 		if (tool === 'project' && !this.projectTool.host) return;
-		if (tool === 'leader' && !isAnnotationEnabled('leader')) return;
+		if (!isToolEnabled(tool)) return;
 		if (tool === 'distance') {
 			const { circleIds, arcIds, pointIds, lineIds } = this.sketch.selection;
 			const radialIds = [...circleIds, ...arcIds];
@@ -595,6 +611,7 @@ export class CanvasInteraction implements SelectInteractionHost {
 		this.activeToolInstance?.cancel?.();
 		this.highlightManager.clear();
 		this.regionPick.clear();
+		this.sheetPick.set(false);
 		SelectTool.resetDragState(this);
 	}
 
@@ -672,6 +689,10 @@ export class CanvasInteraction implements SelectInteractionHost {
 
 	private getFitBounds(): AABB | null {
 		let bounds = this.sketch.getBoundingBox();
+		if (this.sketch.sheet) {
+			const { min, max } = sheetBounds(this.sketch.sheet);
+			(bounds ??= new AABB()).addPoint(min).addPoint(max);
+		}
 		const references = this.snapReferences;
 		if (!references) return bounds;
 
@@ -791,6 +812,12 @@ export class CanvasInteraction implements SelectInteractionHost {
 				if (this.selectedImageId) {
 					this.sketch.removeImage(this.selectedImageId);
 					this.setTool('select');
+					return;
+				}
+				if (this.sheetPick.selected && this.sketch.sheet) {
+					const { detail } = this.sheetPick;
+					if (detail) this.sheetPick.set(false);
+					this.sketch.setSheet(detail ? withDetail(this.sketch.sheet, detail, null) : null);
 					return;
 				}
 				const affected = this.sketch.getCreatedGeometryConstraintsForSelection();

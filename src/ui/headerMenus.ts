@@ -3,6 +3,8 @@ import save from '../assets/icons/save.svg?raw';
 import { canAskWhereToSave } from './fileSave';
 import { ICONS } from './icons';
 
+const examples = import.meta.glob<string>('../../samples/*.svg', { query: '?raw', import: 'default' });
+
 export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent = false): string {
 	const item = (
 		id: string,
@@ -38,11 +40,18 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent 
 				item('new', 'New', newDocument, 'N'),
 				item('import', 'Open…', ICONS.open, 'O'),
 				item('import-link', 'Open from Link…', ICONS.link),
+				`<div class="examples">
+					<button type="button" role="menuitem" tabindex="-1" aria-haspopup="menu" aria-expanded="false" aria-controls="examples-menu">
+						<span>${ICONS.open}</span>Examples<kbd aria-hidden="true">›</kbd>
+					</button>
+					<div role="menu" id="examples-menu" aria-label="Examples" hidden></div>
+				</div>`,
 			],
 			[
 				...(svgAction === 'save' ? saveItems : [item('export', 'Export SVG…', ICONS.export, 'E')]),
 				item('export-dxf', 'Export DXF…', ICONS.export, 'E', svgAction === 'save' ? 'primary' : 'shift'),
 			],
+			[item('drawing-sheet', 'Drawing Sheet…', ICONS.sheet), item('print', 'Print or Save as PDF…', ICONS.print)],
 			[item('add-image', 'Add Image…', ICONS.image), item('add-image-link', 'Add Image from Link…', ICONS.link)],
 			...(agent ? [[item('agent', 'Connect Agent…', ICONS.agent)]] : []),
 			[item('settings', 'Settings…', ICONS.settings)],
@@ -68,13 +77,55 @@ export function headerMenus(isMac: boolean, svgAction: 'save' | 'export', agent 
 	].join('');
 }
 
-export function bindHeaderMenus(header: HTMLElement): void {
+export function bindHeaderMenus(
+	header: HTMLElement,
+	openExample: (name: string, load: () => Promise<string>) => void
+): void {
+	const examplesMenu = header.querySelector<HTMLElement>('#examples-menu')!;
+	const examplesButton = header.querySelector<HTMLButtonElement>('[aria-controls="examples-menu"]')!;
+	for (const [path, load] of Object.entries(examples)) {
+		const name = path.slice(path.lastIndexOf('/') + 1);
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.tabIndex = -1;
+		button.setAttribute('role', 'menuitem');
+		const label = name
+			.replace(/\.svg$/, '')
+			.replace(/[-_]/g, ' ')
+			.replace(/\b\w/g, c => c.toUpperCase());
+		button.append(document.createElement('span'), label);
+		button.onclick = () => openExample(name, load);
+		examplesMenu.append(button);
+	}
+
+	const setExamplesOpen = (open: boolean) => {
+		examplesMenu.hidden = !open;
+		examplesButton.setAttribute('aria-expanded', String(open));
+	};
+	const wrapper = examplesButton.parentElement!;
+	wrapper.addEventListener('pointerenter', e => {
+		if (e.pointerType !== 'touch') setExamplesOpen(true);
+	});
+	wrapper.addEventListener('pointerleave', e => {
+		if (e.pointerType !== 'touch' && !examplesMenu.contains(document.activeElement)) setExamplesOpen(false);
+	});
+	const enterExamples = () => {
+		setExamplesOpen(true);
+		examplesMenu.querySelector('button')?.focus();
+	};
+	examplesButton.onclick = enterExamples;
+
 	const menus = Array.from(header.querySelectorAll<HTMLElement>('.header-menu'));
 	for (const group of menus) {
 		const trigger = group.querySelector('button')!;
 		const menu = group.querySelector<HTMLElement>('[role="menu"]')!;
-		const items = () => Array.from(menu.querySelectorAll<HTMLButtonElement>('button:enabled'));
+		const hasExamples = menu.contains(examplesButton);
+		const items = (root = menu) =>
+			Array.from(root.querySelectorAll<HTMLButtonElement>('button:enabled')).filter(
+				b => b.closest('[role="menu"]') === root
+			);
 		const close = () => {
+			if (hasExamples) setExamplesOpen(false);
 			menu.hidden = true;
 			trigger.setAttribute('aria-expanded', 'false');
 		};
@@ -89,7 +140,8 @@ export function bindHeaderMenus(header: HTMLElement): void {
 		menu.addEventListener(
 			'click',
 			event => {
-				if ((event.target as Element).closest('[role="menuitemcheckbox"]')) return;
+				const button = (event.target as Element).closest('button');
+				if (!button || button === examplesButton || button.matches('[role="menuitemcheckbox"]')) return;
 				close();
 				trigger.focus();
 			},
@@ -103,9 +155,16 @@ export function bindHeaderMenus(header: HTMLElement): void {
 		});
 		group.addEventListener('keydown', e => {
 			if (e.ctrlKey || e.metaKey || e.altKey) return;
-			const enabled = items();
+			const inExamples = examplesMenu.contains(document.activeElement);
+			const enabled = items(inExamples ? examplesMenu : menu);
 			const current = enabled.indexOf(document.activeElement as HTMLButtonElement);
-			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			if (e.key === 'ArrowRight' && document.activeElement === examplesButton) {
+				enterExamples();
+			} else if (hasExamples && !examplesMenu.hidden && (e.key === 'Escape' || e.key === 'ArrowLeft')) {
+				examplesButton.focus();
+				setExamplesOpen(false);
+			} else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+				if (hasExamples && !inExamples) setExamplesOpen(false);
 				const up = e.key === 'ArrowUp';
 				if (menu.hidden) open(up);
 				else enabled[(current + (up ? -1 : 1) + enabled.length) % enabled.length]?.focus();
@@ -119,6 +178,7 @@ export function bindHeaderMenus(header: HTMLElement): void {
 				next.focus();
 				if (expanded) next.click();
 			} else if (!menu.hidden && (e.key === 'Home' || e.key === 'End')) {
+				if (hasExamples && !inExamples) setExamplesOpen(false);
 				enabled.at(e.key === 'Home' ? 0 : -1)?.focus();
 			} else {
 				if (!menu.hidden) e.stopPropagation();

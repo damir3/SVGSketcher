@@ -12,6 +12,8 @@ import {
 	offsetSides,
 	textAligns,
 	textVerticals,
+	screenshotViews,
+	sheetOrientations,
 	sketchSections,
 	type AgentCommandName,
 	type AgentCommands,
@@ -23,6 +25,15 @@ import {
 	type SketchEdit,
 	type SketchOperation,
 } from '../../src/automation/protocol';
+import {
+	surfaceFinishes,
+	toleranceKinds,
+	toleranceModifiers,
+	type SurfaceFinish,
+	type ToleranceKind,
+	type ToleranceModifier,
+} from '../../src/model/drawingSymbols';
+import { SHEET_FIELDS, SHEET_FORMATS, SHEET_SCALES, type SheetFormat } from '../../src/model/sheetFormats';
 import { asksUser, fieldTexts, toolTexts } from '../../src/automation/toolTexts';
 import { drawingExtensions, imageExtensions, sketchExtensions, type FileAccess } from './files';
 import type { CommandHost, TabConnection } from './host';
@@ -46,6 +57,11 @@ const direction = z.strictObject({
 	along: z.string().optional().describe('x, y or a line.'),
 	symmetric: z.boolean().optional(),
 });
+const symbolPlace = {
+	touch: place.optional().describe('Where on the curve.'),
+	at: place.optional().describe('Where the symbol is. It finds a clear place by default.'),
+	as: name,
+};
 const imagePlacement = {
 	match: z
 		.tuple([z.strictObject({ pixel: place, at: place }), z.strictObject({ pixel: place, at: place })])
@@ -84,6 +100,74 @@ const operation = z.discriminatedUnion('op', [
 	z
 		.strictObject({ op: z.literal('arrange_dimensions'), ids: ids.optional() })
 		.describe('Finds places for dimensions and leaders clear of the curves and of each other. All of them by default.'),
+	z
+		.strictObject({
+			op: z.literal('add_surface_finish'),
+			to: z.string().describe('A curve.'),
+			text: z.string().optional().describe('Such as "Ra 3.2". From the user, never made up.'),
+			finish: z.enum(surfaceFinishes as [SurfaceFinish, ...SurfaceFinish[]]).optional().describe('machined by default.'),
+			...symbolPlace,
+		})
+		.describe('The symbol for the roughness of a surface. It stands on the curve, or with at, at the end of an arrow.'),
+	z
+		.strictObject({
+			op: z.literal('add_tolerance'),
+			to: z.string().describe('A curve or a point.'),
+			kind: z.enum(toleranceKinds as [ToleranceKind, ...ToleranceKind[]]),
+			value: z.string().describe('Such as "0.05". From the user, never made up.'),
+			diameter: z.boolean().optional().describe('A round zone, with Ø before the value.'),
+			modifier: z.enum(toleranceModifiers as [ToleranceModifier, ...ToleranceModifier[]]).optional(),
+			datums: z.array(z.string()).max(3).optional().describe('Such as ["A", "B"].'),
+			...symbolPlace,
+		})
+		.describe('A frame with a geometric tolerance, with an arrow.'),
+	z
+		.strictObject({
+			op: z.literal('add_datum'),
+			to: z.string().describe('A curve.'),
+			letter: z.string().optional().describe('The next free one by default.'),
+			...symbolPlace,
+		})
+		.describe('The letter of a datum that tolerances refer to.'),
+	z
+		.strictObject({
+			op: z.literal('set_hatching'),
+			at: place.describe('Inside the region.'),
+			angle: z.number().optional().describe('In degrees; 45 by default.'),
+			spacing: z.number().positive().optional().describe('In mm, on the paper if there is a sheet; 3 by default.'),
+			remove: z.boolean().optional(),
+		})
+		.describe('Draws thin lines across a closed region, as in a section, or changes or removes them.'),
+	z
+		.strictObject({
+			op: z.literal('set_detail'),
+			letter: z.string().optional().describe('The next free one by default. That of a detail that is there changes it.'),
+			center: place.optional().describe('The middle of the part. Needed for a new detail.'),
+			radius: z.number().positive().optional().describe('Of the part. Needed for a new detail.'),
+			scale: z.string().optional().describe('Such as "5:1". At least twice that of the sheet by default.'),
+			at: place.optional().describe('The middle of the view, within what the sheet covers. It finds a free place by default.'),
+			remove: z.boolean().optional(),
+		})
+		.describe('Shows a round part of the drawing larger on the sheet, or changes or removes such a view.'),
+	z
+		.strictObject({
+			op: z.literal('set_sheet'),
+			format: z.enum(Object.keys(SHEET_FORMATS) as [SheetFormat, ...SheetFormat[]]).optional().describe('Needed for a new sheet.'),
+			orientation: z.enum(sheetOrientations).optional(),
+			scale: z
+				.string()
+				.optional()
+				.describe(
+					`auto is the largest standard one at which the drawing fits. Standard: ${SHEET_SCALES.join(', ')}. Others, such as 1:3, if the user wants one.`
+				),
+			at: place.optional().describe('The lower left corner of the paper. The drawing is in the middle by default.'),
+			fields: z
+				.strictObject(Object.fromEntries(SHEET_FIELDS.map(field => [field, z.string().optional()])))
+				.optional()
+				.describe('What to write in the title block. An empty text empties its place. Never made up.'),
+			remove: z.boolean().optional(),
+		})
+		.describe('Puts a sheet of paper with a frame and a title block around the drawing, or changes the one that is there.'),
 	z
 		.strictObject({
 			op: z.literal('label_dimension'),
@@ -312,7 +396,10 @@ export function createSketcherServer({ host, tab, files, links }: ServerOptions)
 	};
 
 	const pictureFields = {
-		view: z.enum(['fit', 'current']).default('fit').describe('The whole sketch, or what the user sees.'),
+		view: z
+			.enum(screenshotViews)
+			.default('fit')
+			.describe('The whole sketch, what the user sees, or the sheet of paper as it is printed; the other options do not count for that.'),
 		area: z
 			.tuple([place, place])
 			.optional()
@@ -604,15 +691,19 @@ export function createSketcherServer({ host, tab, files, links }: ServerOptions)
 				path,
 				overwrite,
 				units: z.enum(lengthUnits).default('mm').describe('How large a millimeter comes out. px is for SVG only.'),
+				sheet: z
+					.boolean()
+					.optional()
+					.describe('The sheet of paper with its frame and title block; false by default. An SVG gets the size of the paper then, and units and strokeWidth do not count. A DXF keeps the drawing in its real size, with the sheet enlarged around it.'),
 				engineeringLines: z.boolean().optional().describe('Centerlines, hidden lines and so on; true by default.'),
 				strokeWidth: z.number().positive().optional().describe('SVG only: of the lines, in mm.'),
-				regions: z.boolean().optional().describe('SVG only: fill the closed areas; true by default.'),
+				regions: z.boolean().optional().describe('SVG only: fill the closed areas; true by default, without a sheet.'),
 				dimensions: z
 					.boolean()
 					.optional()
 					.describe(
 						tab
-							? 'SVG only: draw the dimensions; false by default.'
+							? 'Draw the dimensions; true by default on a sheet, else false. A DXF has them only with sheet, as plain lines and texts.'
 							: 'Not here: dimensions are drawn only by SVG Sketcher in a browser.'
 					),
 				construction: z.boolean().optional().describe('DXF only: also construction geometry; false by default.'),

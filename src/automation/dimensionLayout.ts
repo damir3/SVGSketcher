@@ -1,10 +1,14 @@
-import type { DimensionFootprint } from '../canvas/dimensionGeometry';
+import { type DimensionFootprint, type LabelBox, partInLabel } from '../canvas/dimensionGeometry';
+import { paperViewport } from '../canvas/sheetDrawing';
 import { Viewport } from '../canvas/viewport';
 import { AABB } from '../math/aabb';
 import { createCurvePath } from '../math/curvePath';
 import { Vec2 } from '../math/vector';
+import type { SheetScale } from '../model/sheet';
 import type { SketchDocument } from '../model/sketch';
 import { centerStrokes } from '../model/centerLines';
+import { findSketchRegions } from '../math/regions';
+import { hatchedRegions } from '../model/hatching';
 import { allFrameParts } from '../model/textFrames';
 import { AngleConstraint } from '../solver/constraints/angle';
 import type { IConstraint } from '../solver/types';
@@ -37,6 +41,7 @@ const cost = {
 	extensionCrossesCurve: 3,
 	arcExtended: 25,
 	amongCurves: 20,
+	onHatching: 20,
 	offCenter: 8,
 	outsideArrows: 14,
 	outsideForNothing: 50,
@@ -78,6 +83,22 @@ function layoutView(sketch: SketchDocument, maxZoom = Infinity): Viewport {
 	view.panX = width / 2 - ((min.x + max.x) / 2) * view.zoom;
 	view.panY = height / 2 + ((min.y + max.y) / 2) * view.zoom;
 	return view;
+}
+
+/** What the drawing takes with its dimensions, in the sketch, when it is printed at this scale. */
+export function measureOnPaper(sketch: SketchDocument, scale: SheetScale): AABB | null {
+	const bounds = sketch.getBoundingBox(false);
+	if (!bounds) return null;
+	const view = paperViewport(scale);
+	const all = new AABB(bounds.min).addPoint(bounds.max);
+	for (const constraint of sketch.constraints.values()) {
+		if (!constraint.isDimensional || sketch.isSplineInternalConstraint(constraint)) continue;
+		const footprint = constraint.getFootprint?.(sketch, view);
+		if (!footprint) continue;
+		const { min, max } = take(footprint).box;
+		all.addPoint(view.screenToWorld(min)).addPoint(view.screenToWorld(max));
+	}
+	return all;
 }
 
 /** Where a dimension has its label: the place that place_dimension takes. */
@@ -144,35 +165,7 @@ const clear = ([a, b]: Segment, [c, d]: Segment, gap: number) =>
 	Math.max(c.y, d.y) + gap < Math.min(a.y, b.y);
 
 /** Whether a line goes through the box of a label. */
-function touchesLabel({ center, angle, size }: DimensionFootprint['label'], [a, b]: Segment): boolean {
-	const reach = (size.x + size.y) / 2;
-	if (
-		Math.max(a.x, b.x) < center.x - reach ||
-		Math.min(a.x, b.x) > center.x + reach ||
-		Math.max(a.y, b.y) < center.y - reach ||
-		Math.min(a.y, b.y) > center.y + reach
-	)
-		return false;
-	const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
-	const local = ({ x, y }: Vec2) => {
-		const [dx, dy] = [x - center.x, y - center.y];
-		return [dx * ux + dy * uy, dy * ux - dx * uy];
-	};
-	const [from, to] = [local(a), local(b)];
-	let [enter, leave] = [0, 1];
-	for (const axis of [0, 1]) {
-		const half = (axis ? size.y : size.x) / 2;
-		const step = to[axis] - from[axis];
-		if (Math.abs(step) < 1e-9) {
-			if (Math.abs(from[axis]) >= half) return false;
-			continue;
-		}
-		const ends = [(-half - from[axis]) / step, (half - from[axis]) / step];
-		enter = Math.max(enter, Math.min(...ends));
-		leave = Math.min(leave, Math.max(...ends));
-	}
-	return enter < leave;
-}
+const touchesLabel = (label: LabelBox, line: Segment): boolean => partInLabel(label, line) !== null;
 
 function labelsMeet(a: DimensionFootprint['label'], b: DimensionFootprint['label']): boolean {
 	if (a.center.distanceTo(b.center) > (a.size.x + a.size.y + b.size.x + b.size.y) / 2) return false;
@@ -262,8 +255,33 @@ function outlines(sketch: SketchDocument, view: Viewport): Outline[] {
 	return found;
 }
 
+/** The regions with hatching, each as its outline and its holes. */
+function hatchedRings(sketch: SketchDocument, view: Viewport): Vec2[][][] {
+	if (!sketch.hatches.length) return [];
+	return hatchedRegions(sketch, findSketchRegions(sketch)).map(({ region: { points, holes } }) =>
+		[points, ...holes].map(ring => ring.map(point => view.worldToScreen(point)))
+	);
+}
+
+function isInRings({ x, y }: Vec2, rings: readonly Vec2[][]): boolean {
+	let inside = false;
+	for (const ring of rings) {
+		ring.forEach((a, index) => {
+			const b = ring[(index + 1) % ring.length];
+			if (a.y > y !== b.y > y && x < a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x)) inside = !inside;
+		});
+	}
+	return inside;
+}
+
 /** What is wrong with a place because of the drawing itself. */
-function ownCost(place: Taken, curves: readonly Outline[], drawing: AABB | undefined, limit: number): number {
+function ownCost(
+	place: Taken,
+	curves: readonly Outline[],
+	hatched: readonly Vec2[][][],
+	drawing: AABB | undefined,
+	limit: number
+): number {
 	const lines = place.moves === 'across' ? place.extensions : place.lines;
 	let sum = cost.pixel * lines.reduce((total, [from, to]) => total + from.distanceTo(to), 0);
 	for (const { segments, box, light } of curves) {
@@ -283,6 +301,7 @@ function ownCost(place: Taken, curves: readonly Outline[], drawing: AABB | undef
 		if (place.span && segments.some(segment => together(place.span!, segment))) sum += cost.lineOnCurve;
 	}
 	const { center } = place.label;
+	if (hatched.some(rings => isInRings(center, rings))) sum += cost.onHatching;
 	const inside =
 		drawing &&
 		center.x > drawing.min.x &&
@@ -409,10 +428,11 @@ export function crowdedLabels(sketch: SketchDocument): { id: string; on: string[
 /**
  * Finds places for the labels of dimensions, away from the curves, from each other and from the dimensions that
  * stay. Each takes the best place that is left, the shortest first, and then may change it for a better one.
- * In a window where the whole sketch shows at a smaller zoom, maxZoom, labels take more room.
+ * In a window where the whole sketch shows at a smaller zoom, maxZoom, labels take more room. On a sheet of paper
+ * they have the size that they are printed at.
  */
 export function arrangeDimensions(sketch: SketchDocument, chosen?: readonly IConstraint[], maxZoom?: number): void {
-	const view = layoutView(sketch, maxZoom);
+	const view = layoutView(sketch, sketch.sheet ? paperViewport(sketch.sheet.scale).zoom : maxZoom);
 	const look = (constraint: IConstraint) => {
 		const footprint = constraint.getFootprint?.(sketch, view);
 		return footprint ? take(footprint) : undefined;
@@ -424,7 +444,7 @@ export function arrangeDimensions(sketch: SketchDocument, chosen?: readonly ICon
 	for (const constraint of all) {
 		const place = look(constraint);
 		if (!place) continue;
-		if (!moving.has(constraint) || !constraint.moveLabelTo) {
+		if (!moving.has(constraint) || !constraint.moveLabelTo || place.fixed) {
 			placed.set(constraint, place);
 			continue;
 		}
@@ -434,6 +454,7 @@ export function arrangeDimensions(sketch: SketchDocument, chosen?: readonly ICon
 	}
 	waiting.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
 	const curves = outlines(sketch, view);
+	const hatched = hatchedRings(sketch, view);
 	const drawn = curves.filter(({ text }) => !text);
 	const solid = drawn.filter(({ light }) => !light);
 	const points = (solid.length ? solid : drawn).flatMap(({ segments }) => segments.flat());
@@ -446,7 +467,7 @@ export function arrangeDimensions(sketch: SketchDocument, chosen?: readonly ICon
 	const others = (constraint: IConstraint) =>
 		[...placed].filter(([other]) => other !== constraint).map(([, place]) => place);
 	const judge = (place: Taken, around: readonly Taken[], limit: number) => {
-		let sum = ownCost(place, curves, drawing, limit);
+		let sum = ownCost(place, curves, hatched, drawing, limit);
 		for (const other of around) {
 			if (sum >= limit) break;
 			sum += pairCost(place, other);

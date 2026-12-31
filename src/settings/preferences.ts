@@ -45,14 +45,38 @@ export const ANNOTATIONS = [
 	},
 	{ id: 'leader', label: 'Leader', icon: 'leader', hint: 'Notes with an arrow, in the toolbar' },
 	{
+		id: 'surfaceFinish',
+		label: 'Surface Finish',
+		icon: 'surfaceFinish',
+		hint: 'Roughness symbols, in the toolbar',
+	},
+	{
+		id: 'tolerances',
+		label: 'Geometric Tolerances',
+		icon: 'geometricTolerance',
+		hint: 'Tolerance frames and datums, in the toolbar',
+	},
+	{ id: 'detailView', label: 'Detail Views', icon: 'detailView', hint: 'Enlarged parts on a sheet, in the toolbar' },
+	{
 		id: 'centerLines',
 		label: 'Center Lines',
 		icon: 'centerline',
 		hint: 'Center marks and centerlines, in the inspector',
 	},
+	{ id: 'hatching', label: 'Hatching', icon: 'hatching', hint: 'Lines across a region, in the inspector' },
 ] as const;
 
 export type Annotation = (typeof ANNOTATIONS)[number]['id'];
+
+/** The tools that a switch of an annotation hides. */
+export const ANNOTATION_TOOLS = {
+	leader: 'leader',
+	surface_finish: 'surfaceFinish',
+	geometric_tolerance: 'tolerances',
+	datum_feature: 'tolerances',
+	detail_view: 'detailView',
+} as const satisfies Record<string, Annotation>;
+type AnnotationTool = keyof typeof ANNOTATION_TOOLS;
 
 const STORAGE_KEY = 'sketcher.preferences';
 
@@ -90,6 +114,11 @@ export function setAutoConstraintEnabled(id: AutoConstraint, enabled: boolean): 
 
 export function isAnnotationEnabled(id: Annotation): boolean {
 	return preferences.annotations[id];
+}
+
+/** Whether a tool is offered. Only tools for annotations can be switched off. */
+export function isToolEnabled(tool: string): boolean {
+	return !Object.hasOwn(ANNOTATION_TOOLS, tool) || isAnnotationEnabled(ANNOTATION_TOOLS[tool as AnnotationTool]);
 }
 
 export function setAnnotationEnabled(id: Annotation, enabled: boolean): void {

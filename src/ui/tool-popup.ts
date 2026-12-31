@@ -7,7 +7,7 @@ import { makePopupDraggable, placeDraggedPopup, type PopupPlace } from './popup-
 
 export type ScreenBoundingBox = AABB;
 
-export type ToolPopupFieldType = 'dimension' | 'integer' | 'checkbox' | 'text';
+export type ToolPopupFieldType = 'dimension' | 'integer' | 'checkbox' | 'text' | 'select';
 
 export interface ToolPopupFieldConfig<TFieldId extends string = string> {
 	id: TFieldId;
@@ -16,6 +16,8 @@ export interface ToolPopupFieldConfig<TFieldId extends string = string> {
 	unit?: string;
 	placeholder?: string;
 	defaultValue?: number | string | boolean;
+	/** Of a select. */
+	options?: readonly { value: string; label: string }[];
 	min?: number;
 	max?: number;
 	step?: number;
@@ -141,12 +143,21 @@ export class ToolPopup<TFieldId extends string = string> {
 				wrapperEl = document.createElement('div');
 				wrapperEl.className = 'tool-popup-input-wrapper';
 
-				input = document.createElement('input');
+				// A list has the value and the events of an input, which is all that is used of it.
+				input = document.createElement(field.type === 'select' ? 'select' : 'input') as HTMLInputElement;
 				input.id = `tool-popup-input-${field.id}`;
 				input.autocomplete = 'off';
 				input.spellcheck = false;
 
-				if (field.type === 'integer') {
+				if (field.type === 'select') {
+					for (const { value, label } of field.options ?? []) {
+						const option = document.createElement('option');
+						option.value = value;
+						option.textContent = label;
+						input.appendChild(option);
+					}
+					input.value = String(field.defaultValue ?? '');
+				} else if (field.type === 'integer') {
 					input.type = 'number';
 					if (field.min !== undefined) input.min = String(field.min);
 					if (field.max !== undefined) input.max = String(field.max);

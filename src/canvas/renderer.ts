@@ -3,6 +3,7 @@ import type { SvgExportDimensions } from '../model/io/svgIO';
 import { AABB } from '../math/aabb';
 import type { SketchImage } from '../model/image';
 import type { TransformValues } from '../model/transform';
+import type { DrawnShapes } from '../model/drawnShapes';
 import type { SketchDocument } from '../model/sketch';
 import { isPointIdConstrained, type ISketchPrimitive } from '../model/primitives';
 import type { SketchPoint } from '../model/types';
@@ -11,7 +12,7 @@ import { getAllGeoCurves, type GeoCurve } from '../math/intersection';
 import { findCurveRegions, regionsContainingPoint, type SketchRegion } from '../math/regions';
 import { collectFilletPreviewTrims } from '../math/filletPreview';
 import type { ConstraintRenderContext } from '../solver/constraints';
-import { Vec2 } from '../math/vector';
+import { ORIGIN, Vec2 } from '../math/vector';
 import { getHighlightedBadgeIds } from '../model/selection';
 import { LineBadgeLayout } from './lineBadges';
 import { BadgePlacer } from './badgePlacer';
@@ -25,7 +26,8 @@ export * from './dimensionGeometry';
 export * from './modifyPreviews';
 export { TEXT_ROTATION_HANDLE_DISTANCE_PX } from './distances';
 
-import { createSvgElement, createSvgPath } from './svg';
+import { createSvgElement, createSvgPath, withFineCoordinates } from './svg';
+import { readShapes } from './svgShapes';
 import {
 	renderAnglePreviewVisual,
 	renderDistancePreviewVisual,
@@ -58,7 +60,14 @@ import {
 } from './modifyPreviews';
 import type { RegionPick } from './regionPick';
 import { COLORS, DASH_ARRAY, REGION_STYLE, STROKE_WIDTH, SVG_EXPORT_STYLE } from './styles';
-import { resolveCanvasColorVariables } from '../theme/themes';
+import { resolveCanvasColorVariables, type Theme } from '../theme/themes';
+import { hatchedRegions, hatchLines } from '../model/hatching';
+import { type DrawingSheet, paperToSketch, scaleFactor } from '../model/sheet';
+import { getLoadedFont } from './fonts';
+import { detailLetters, drawDetails } from './detailDrawing';
+import { aroundLabels, labelBoxes } from './hatchDrawing';
+import { drawingMarkup, paperMarkup, sheetMarkup } from './sheetDrawing';
+import type { SheetPick } from './sheetPick';
 
 export interface RenderOptions {
 	activeTextId?: string | null;
@@ -78,16 +87,23 @@ export interface RenderOptions {
 	offsetState?: OffsetPreviewState;
 }
 
+const MIN_HATCH_STEP_PX = 3;
+
 export class SVGRenderer {
 	private svg: SVGSVGElement;
 	private defsEl: SVGDefsElement;
 	private gridGroup: SVGGElement;
 	private gridVisible = true;
+	private sheetGroup: SVGGElement;
+	private drawnSheet = '';
+	sheetPick?: SheetPick;
 	private imageGroup: SVGGElement;
 	private originAxisGroup: SVGGElement;
 	private referenceGeometryGroup: SVGGElement;
 	private geometryGroup: SVGGElement;
 	private regionGroup: SVGGElement;
+	private hatchGroup: SVGGElement;
+	private detailGroup: SVGGElement;
 	private regionHoverGroup: SVGGElement;
 	private constraintBadgesVisible = true;
 	private dimensionsVisible = true;
@@ -141,9 +157,12 @@ export class SVGRenderer {
 		this.setupDefs();
 
 		this.gridGroup = this.createGroup('grid-layer', true);
+		this.sheetGroup = this.createGroup('sheet-layer', true);
 		this.imageGroup = this.createGroup('image-layer');
 		this.originAxisGroup = this.createGroup('origin-axis-layer');
 		this.regionGroup = this.createGroup('region-layer', true);
+		this.hatchGroup = this.createGroup('hatch-layer', true);
+		this.detailGroup = this.createGroup('detail-layer', true);
 		this.referenceGeometryGroup = this.createGroup('reference-layer reference-geometry-layer', true);
 		this.geometryGroup = this.createGroup('geometry-layer');
 		this.textGroup = this.createGroup('text-layer');
@@ -205,6 +224,7 @@ export class SVGRenderer {
 		this.rectangularGizmoHandles.clear();
 		this.patternCheckboxGroup.innerHTML = '';
 		this.renderGrid(sketch, viewport, options.showGrid ?? this.gridVisible, options);
+		this.renderSheet(sketch, viewport);
 		this.renderImages(sketch, viewport, options.imagePreview);
 		this.renderRegions(sketch, viewport, options.regionHoverPoint ?? null);
 		this.renderGeometry(sketch, viewport, options);
@@ -259,6 +279,23 @@ export class SVGRenderer {
 		}
 	}
 
+	private renderSheet({ sheet }: SketchDocument, viewport: Viewport): void {
+		if (!sheet) {
+			if (this.drawnSheet) this.sheetGroup.innerHTML = '';
+			this.drawnSheet = '';
+			return;
+		}
+		const color = this.sheetPick?.selected && !this.sheetPick.detail ? COLORS.primary : COLORS.construction;
+		// Texts are fitted to their cells by the font, which may be loaded later.
+		const { x: _x, y: _y, details: _details, ...content } = sheet;
+		const drawn = JSON.stringify([content, color, getLoadedFont() !== null]);
+		if (drawn !== this.drawnSheet) {
+			this.sheetGroup.innerHTML = paperMarkup(sheet, COLORS.background, COLORS.badgeBorder) + sheetMarkup(sheet, color);
+			this.drawnSheet = drawn;
+		}
+		this.sheetGroup.setAttribute('transform', this.paperTransform(sheet, viewport));
+	}
+
 	private renderRegions(sketch: SketchDocument, viewport: Viewport, hoverPoint: Vec2 | null): void {
 		if (!this.deferRegionSolve) {
 			const start = performance.now();
@@ -275,6 +312,53 @@ export class SVGRenderer {
 		}
 		this.cachedViewport = viewport;
 		this.drawRegions(hoverPoint);
+		this.drawHatches(sketch, viewport);
+		this.drawDetailViews(sketch, viewport);
+	}
+
+	/** The parts of the drawing that the sheet shows larger, as they are now. */
+	private drawDetailViews(sketch: SketchDocument, viewport: Viewport): void {
+		const { sheet } = sketch;
+		this.detailGroup.innerHTML = sheet?.details
+			? drawDetails(sketch, sheet, this.cachedRegions)
+					.map((drawing, i) =>
+						drawingMarkup(
+							drawing,
+							this.sheetPick?.detail === sheet.details![i].letter ? COLORS.primary : COLORS.construction,
+							true
+						)
+					)
+					.join('')
+			: '';
+		if (sheet?.details) this.detailGroup.setAttribute('transform', this.paperTransform(sheet, viewport));
+	}
+
+	/** From millimeters of paper to the screen. */
+	private paperTransform(sheet: DrawingSheet, viewport: Viewport): string {
+		const corner = viewport.worldToScreen(paperToSketch(sheet, ORIGIN));
+		return `translate(${corner.x} ${corner.y}) scale(${viewport.zoom / scaleFactor(sheet.scale)})`;
+	}
+
+	private drawHatches(sketch: SketchDocument, viewport: Viewport): void {
+		this.hatchGroup.innerHTML = '';
+		const labels = [
+			...(sketch.hatches.length && this.dimensionsVisible ? labelBoxes(sketch, viewport) : []),
+			...(sketch.sheet ? detailLetters(sketch, sketch.sheet) : []),
+		];
+		for (const { region, hatch, step } of hatchedRegions(sketch, this.cachedRegions)) {
+			// Seen from afar, the lines would flow together.
+			const apart = Math.max(1, Math.ceil(MIN_HATCH_STEP_PX / (step * viewport.zoom)));
+			const d = aroundLabels(hatchLines(region, hatch.angle, step * apart), labels)
+				.map(line => line.map(point => viewport.worldToScreen(point)))
+				.map(([a, b]) => `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${b.x.toFixed(1)} ${b.y.toFixed(1)}`)
+				.join('');
+			if (d)
+				createSvgPath(
+					d,
+					{ fill: 'none', stroke: COLORS.construction, 'stroke-width': STROKE_WIDTH.thin },
+					this.hatchGroup
+				);
+		}
 	}
 
 	updateRegionHover(hoverPoint: Vec2 | null): boolean {
@@ -607,18 +691,33 @@ export class SVGRenderer {
 		}
 	}
 
-	exportDimensions(
-		sketch: SketchDocument,
-		viewport: Viewport,
-		strokeWidth: number = SVG_EXPORT_STYLE.strokeWidth
-	): SvgExportDimensions | undefined {
+	/** Draws the dimensions apart from the canvas, for a file. */
+	private drawDimensions<T>(sketch: SketchDocument, viewport: Viewport, use: (group: SVGGElement) => T): T | undefined {
 		const group = createSvgElement('g', { visibility: 'hidden' }, this.svg);
 		try {
-			this.renderConstraints(sketch, viewport, {}, group, true);
+			withFineCoordinates(() => this.renderConstraints(sketch, viewport, {}, group, true));
 			if (!group.children.length) return undefined;
 			group.querySelectorAll('text').forEach(text => {
 				text.textContent = text.textContent?.replace(/^fx:\s*/, '') ?? '';
 			});
+			return use(group);
+		} finally {
+			group.remove();
+		}
+	}
+
+	/** The dimensions as lines, arcs and texts in the sketch. */
+	exportDimensionShapes(sketch: SketchDocument, viewport: Viewport): DrawnShapes | undefined {
+		return this.drawDimensions(sketch, viewport, group => readShapes(group, viewport));
+	}
+
+	exportDimensions(
+		sketch: SketchDocument,
+		viewport: Viewport,
+		strokeWidth: number = SVG_EXPORT_STYLE.strokeWidth,
+		theme?: Theme
+	): SvgExportDimensions | undefined {
+		return this.drawDimensions(sketch, viewport, group => {
 			group.querySelectorAll('[stroke-width]').forEach(element => {
 				element.setAttribute('stroke-width', String((strokeWidth / 2) * viewport.zoom));
 			});
@@ -631,13 +730,14 @@ export class SVGRenderer {
 			const transform = `translate(${-viewport.panX / viewport.zoom} ${-viewport.panY / viewport.zoom}) scale(${1 / viewport.zoom})`;
 			return {
 				// Exported files must not depend on the UI theme: inline the default palette.
-				svg: resolveCanvasColorVariables(`${this.defsEl.outerHTML}<g transform="${transform}">${group.innerHTML}</g>`),
+				svg: resolveCanvasColorVariables(
+					`${this.defsEl.outerHTML}<g transform="${transform}">${group.innerHTML}</g>`,
+					theme
+				),
 				bounds,
 				viewportZoom: viewport.zoom,
 			};
-		} finally {
-			group.remove();
-		}
+		});
 	}
 
 	private renderConstraints(

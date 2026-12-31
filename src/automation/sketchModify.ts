@@ -38,6 +38,7 @@ import { Vec2 } from '../math/vector';
 import { createCircularPattern, createRectangularPattern, mirrorObjects } from '../model/createCopies';
 import { SketchDocument } from '../model/sketch';
 import { applyTransform, getTransformSelection } from '../model/transform';
+import { NoteConstraint } from '../solver/constraints';
 import type { IConstraint } from '../solver/types';
 import { type PatternDirection, type SketchOperation } from './protocol';
 import type { Amount, SketchBuilder } from './sketchBuilder';
@@ -556,7 +557,7 @@ export function modify(sketch: SketchDocument, builder: SketchBuilder, operation
 	const { op } = operation;
 	const matters = (constraint: IConstraint) =>
 		isDimension(constraint) ||
-		constraint.type === 'leader' ||
+		constraint instanceof NoteConstraint ||
 		constraint.type === 'center_mark' ||
 		constraint.type === 'centerline' ||
 		constraint.type.endsWith('_pattern') ||

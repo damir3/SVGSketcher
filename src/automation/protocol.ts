@@ -1,3 +1,6 @@
+import type { SurfaceFinish, ToleranceKind, ToleranceModifier } from '../model/drawingSymbols';
+import type { SheetField, SheetFormat, SheetScale } from '../model/sheetFormats';
+
 /**
  * What an open SVG Sketcher tab and the `sketcher-mcp` process on the same computer say to each
  * other over a WebSocket. The tab connects and says hello with the token of its connection code;
@@ -53,6 +56,9 @@ export interface AgentStatus {
 }
 
 export type Coordinates = [x: number, y: number];
+
+export const sheetOrientations = ['portrait', 'landscape'] as const;
+export type SheetOrientation = (typeof sheetOrientations)[number];
 
 /** A number, or an expression of parameters as text. */
 export type SketchValue = number | string;
@@ -188,6 +194,66 @@ export type SketchOperation =
 	| ({ op: 'set_image'; id: string; file?: ImageFile } & ImagePlacement)
 	/** Finds places for the dimensions, all of them when ids are left out, clear of the curves and of each other. */
 	| { op: 'arrange_dimensions'; ids?: string[] }
+	/** The roughness of a surface. It stands on the curve unless at is away from it. */
+	| {
+			op: 'add_surface_finish';
+			to: string;
+			text?: string;
+			finish?: SurfaceFinish;
+			touch?: Coordinates;
+			at?: Coordinates;
+			as?: string;
+	  }
+	/** A frame with a geometric tolerance, and an arrow to what it is for. */
+	| {
+			op: 'add_tolerance';
+			to: string;
+			kind: ToleranceKind;
+			value: string;
+			diameter?: boolean;
+			modifier?: ToleranceModifier;
+			datums?: string[];
+			touch?: Coordinates;
+			at?: Coordinates;
+			as?: string;
+	  }
+	/** The letter of a datum, for tolerances. */
+	| { op: 'add_datum'; to: string; letter?: string; touch?: Coordinates; at?: Coordinates; as?: string }
+	/** Draws thin lines across the closed region around a place, as in a section. */
+	| {
+			op: 'set_hatching';
+			at: Coordinates;
+			angle?: number;
+			/** In mm: on the paper with a sheet, in the sketch without one. */
+			spacing?: number;
+			remove?: boolean;
+	  }
+	/** Puts a sheet of paper with a frame and a title block around the drawing, or changes the one that is there. */
+	| {
+			op: 'set_sheet';
+			/** Needed for a new one. */
+			format?: SheetFormat;
+			orientation?: SheetOrientation;
+			/** The largest at which the drawing fits when it is auto. */
+			scale?: SheetScale | 'auto';
+			/** The lower left corner of the paper. The drawing is in the middle when left out. */
+			at?: Coordinates;
+			/** What to write in the title block. An empty text empties its place. */
+			fields?: Partial<Record<SheetField, string>>;
+			remove?: boolean;
+	  }
+	/** Shows a round part of the drawing larger on the sheet. With the letter of one that is there, changes it. */
+	| {
+			op: 'set_detail';
+			letter?: string;
+			/** The middle of the part. */
+			center?: Coordinates;
+			radius?: number;
+			scale?: SheetScale;
+			/** The middle of the view, in the sketch as everything is. */
+			at?: Coordinates;
+			remove?: boolean;
+	  }
 	/** Another name for something. A shape takes its parts along. Without a new name, the old one goes. */
 	| { op: 'rename'; id: string; to?: string }
 	/** Curves, points, constraints, texts and images. */
@@ -263,6 +329,12 @@ export const operationNames = [
 	'set_dimension',
 	'place_dimension',
 	'arrange_dimensions',
+	'set_sheet',
+	'set_detail',
+	'set_hatching',
+	'add_surface_finish',
+	'add_tolerance',
+	'add_datum',
 	'label_dimension',
 	'add_leader',
 	'add_center_marks',
@@ -321,9 +393,11 @@ export interface HistoryRequest {
 	includeUser?: boolean;
 }
 
+export const screenshotViews = ['fit', 'current', 'sheet'] as const;
+
 export interface ScreenshotOptions {
-	/** What the user sees, or the whole sketch. Neither is used with an area. */
-	view: 'current' | 'fit';
+	/** What the user sees, the whole sketch, or the sheet as it is printed. None is used with an area. */
+	view: (typeof screenshotViews)[number];
 	/** Two opposite corners of what to show, in millimeters. */
 	area?: [Coordinates, Coordinates];
 	/** The longer side of the image, in pixels. */
@@ -361,6 +435,8 @@ export type LengthUnit = (typeof lengthUnits)[number];
 export interface ExportRequest {
 	format: (typeof exportFormats)[number];
 	units?: LengthUnit;
+	/** The sheet of paper with its frame and title block. An SVG gets the size of the paper then. */
+	sheet?: boolean;
 	/** SVG only: the width of the lines, in millimeters. */
 	strokeWidth?: number;
 	/** SVG only. */

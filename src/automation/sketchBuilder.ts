@@ -1,5 +1,6 @@
 import { allowsDimensionValue } from '../model/dimensionValue';
 import type { SketchDocument } from '../model/sketch';
+import { NoteConstraint } from '../solver/constraints';
 import type { IConstraint } from '../solver/types';
 import type { XY } from '../math/vector';
 import type { TextPathTargetType } from '../model/primitives/text';
@@ -770,10 +771,10 @@ export class SketchBuilder {
 		return constraint;
 	}
 
-	/** A dimension or a leader: what has a label to place. */
+	/** A dimension, a leader or a symbol: what has a label to place. */
 	labelled(ref: unknown): IConstraint {
 		const constraint = this.sketch.constraints.get(this.known(ref));
-		return constraint?.type === 'leader' ? constraint : this.dimension(ref);
+		return constraint instanceof NoteConstraint ? constraint : this.dimension(ref);
 	}
 
 	setDimension(ref: unknown, expression: unknown): void {

@@ -8,7 +8,7 @@ export const hasLabel = (constraint: IConstraint) => constraint.isDimensional &&
 
 /**
  * Finds clear places for the selected dimensions, or for all when none is selected, as one step to undo.
- * They are clear when the whole sketch is in view, whatever the zoom is now. Returns what to tell the user about it.
+ * They are clear when the whole sketch is in view, or on the paper if there is a sheet, whatever the zoom is now. Returns what to tell the user about it.
  */
 export function arrangeForUser(sketch: SketchDocument, viewport: Viewport): string {
 	const all = [...sketch.constraints.values()].filter(hasLabel);

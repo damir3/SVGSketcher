@@ -32,6 +32,9 @@ const constraintIcons: Record<ConstraintType, keyof typeof ICONS> = {
 	rectangular_pattern: 'rectangular_pattern',
 	offset: 'offsetOneSide',
 	leader: 'leader',
+	surface_finish: 'surfaceFinish',
+	geometric_tolerance: 'geometricTolerance',
+	datum_feature: 'datumFeature',
 	center_mark: 'centerMark',
 	centerline: 'centerlineConstraint',
 };

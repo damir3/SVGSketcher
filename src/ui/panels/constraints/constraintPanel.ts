@@ -64,6 +64,18 @@ export class ConstraintPanel implements ISidebarPanel {
 		if (f.isVisible && !f.isVisible(context)) return '';
 		const val = f.getValue(context);
 		const type = f.type ?? 'number';
+		if (type === 'select') {
+			const options = (f.options ?? []).map(
+				({ value, label }) =>
+					`<option value="${escapeHtml(value)}"${value === val ? ' selected' : ''}>${escapeHtml(label)}</option>`
+			);
+			return `
+			<div class="pattern-param-row">
+				<label class="pattern-param-label" for="${f.id}">${f.label}</label>
+				<select id="${f.id}" class="pattern-num-input pattern-text-input">${options.join('')}</select>
+			</div>
+		`;
+		}
 		const minAttr = f.min !== undefined ? `min="${f.min}"` : '';
 		const maxAttr = f.max !== undefined ? `max="${f.max}"` : '';
 		const stepAttr = f.step !== undefined ? `step="${f.step}"` : '';

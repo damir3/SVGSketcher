@@ -1,9 +1,11 @@
+import { exportPage } from '../canvas/paperExport';
 import { SVGRenderer } from '../canvas/renderer';
 import { COLORS, SVG_NS } from '../canvas/styles';
 import { Viewport } from '../canvas/viewport';
 import { AABB } from '../math/aabb';
 import { ORIGIN } from '../math/vector';
 import { getCurveBounds, selectEntities, type SelectableEntityType } from '../model/selection';
+import { paperSize } from '../model/sheet';
 import type { SketchDocument } from '../model/sketch';
 import { getTheme } from '../theme/themeController';
 import { resolveCanvasColorVariables } from '../theme/themes';
@@ -65,6 +67,22 @@ function loadImage(source: string): Promise<HTMLImageElement> {
 	});
 }
 
+async function toPicture(
+	markup: string,
+	pixels: { width: number; height: number },
+	background: string
+): Promise<Screenshot> {
+	const picture = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`);
+	const canvas = document.createElement('canvas');
+	Object.assign(canvas, pixels);
+	const context = canvas.getContext('2d');
+	if (!context) throw new AgentError('unavailable', 'The browser cannot make pictures.');
+	context.fillStyle = background;
+	context.fillRect(0, 0, pixels.width, pixels.height);
+	context.drawImage(picture, 0, 0, pixels.width, pixels.height);
+	return { data: canvas.toDataURL('image/png').replace(/^[^,]*,/, ''), ...pixels };
+}
+
 /** Points out what changed as if it were selected. A selected pattern would show its handles, so its copies do. */
 function selectChanged({ sketch, changed }: Draft): void {
 	const items = changed.flatMap((id): { id: string; type: SelectableEntityType }[] => {
@@ -85,6 +103,8 @@ export async function takeScreenshot(
 	draft?: Draft
 ): Promise<Screenshot> {
 	const sketch = draft?.sketch ?? open;
+	if (view === 'sheet' && !area && !sketch.sheet)
+		throw new AgentError('invalid_request', 'The drawing has no sheet of paper yet. Add one with set_sheet.');
 	const removed = (draft?.removed ?? []).flatMap(id => (open.hasOwnPrimitive(id) ? [open.getPrimitive(id)!] : []));
 	if (draft) selectChanged(draft);
 	const svg = document.createElementNS(SVG_NS, 'svg');
@@ -93,6 +113,16 @@ export async function takeScreenshot(
 	document.body.appendChild(svg);
 	try {
 		const renderer = new SVGRenderer(svg);
+		if (view === 'sheet' && !area) {
+			const { width, height } = paperSize(sketch.sheet!);
+			const scale = maxSize / Math.max(width, height);
+			const pixels = { width: Math.round(width * scale), height: Math.round(height * scale) };
+			const page = exportPage(renderer, sketch)!.replace(
+				/width="[^"]*" height="[^"]*"/,
+				`width="${pixels.width}" height="${pixels.height}"`
+			);
+			return await toPicture(page, pixels, '#ffffff');
+		}
 		renderer.setConstraintBadgesVisible(constraints);
 		renderer.setDimensionsVisible(dimensions);
 		let shown: Viewport;
@@ -149,15 +179,7 @@ export async function takeScreenshot(
 
 		const theme = getTheme();
 		const markup = resolveCanvasColorVariables(new XMLSerializer().serializeToString(copy), theme);
-		const picture = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`);
-		const canvas = document.createElement('canvas');
-		Object.assign(canvas, pixels);
-		const context = canvas.getContext('2d');
-		if (!context) throw new AgentError('unavailable', 'The browser cannot make pictures.');
-		context.fillStyle = theme.canvas.background;
-		context.fillRect(0, 0, pixels.width, pixels.height);
-		context.drawImage(picture, 0, 0, pixels.width, pixels.height);
-		return { data: canvas.toDataURL('image/png').replace(/^[^,]*,/, ''), ...pixels };
+		return await toPicture(markup, pixels, theme.canvas.background);
 	} finally {
 		svg.remove();
 	}

@@ -34,6 +34,9 @@ import splineControl from '../assets/icons/spline-control.svg?raw';
 import construction from '../assets/icons/construction.svg?raw';
 import arrangeDimensions from '../assets/icons/arrange-dimensions.svg?raw';
 import check from '../assets/icons/check.svg?raw';
+import hatching from '../assets/icons/hatching.svg?raw';
+import print from '../assets/icons/print.svg?raw';
+import sheet from '../assets/icons/sheet.svg?raw';
 import centerline from '../assets/icons/centerline.svg?raw';
 import hiddenLine from '../assets/icons/hidden-line.svg?raw';
 import phantomLine from '../assets/icons/phantom-line.svg?raw';
@@ -61,6 +64,10 @@ import circularPatternPartial from '../assets/icons/circular-pattern-partial.svg
 import circularPatternSymmetric from '../assets/icons/circular-pattern-symmetric.svg?raw';
 import rectangularPatternOneDirection from '../assets/icons/rectangular-pattern-one-direction.svg?raw';
 import rectangularPatternSymmetric from '../assets/icons/rectangular-pattern-symmetric.svg?raw';
+import surfaceFinish from '../assets/icons/surface-finish.svg?raw';
+import geometricTolerance from '../assets/icons/geometric-tolerance.svg?raw';
+import detailView from '../assets/icons/detail-view.svg?raw';
+import datumFeature from '../assets/icons/datum-feature.svg?raw';
 import leader from '../assets/icons/leader.svg?raw';
 import textIcon from '../assets/icons/text.svg?raw';
 import textRectIcon from '../assets/icons/text-rect.svg?raw';
@@ -158,6 +165,10 @@ export const ICONS = {
 	spline_control: splineControl,
 	text: textIcon,
 	leader,
+	surfaceFinish,
+	geometricTolerance,
+	datumFeature,
+	detailView,
 	text_rect: textRectIcon,
 	text_on_path: textOnPathIcon,
 	bold,
@@ -186,6 +197,9 @@ export const ICONS = {
 	centerline,
 	arrangeDimensions,
 	check,
+	hatching,
+	print,
+	sheet,
 	hidden: hiddenLine,
 	phantom: phantomLine,
 	cutting_plane: cuttingPlane,

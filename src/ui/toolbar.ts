@@ -2,7 +2,7 @@ import { ICONS } from './icons';
 import type { SketchDocument } from '../model/sketch';
 import type { CanvasInteraction, ToolType, ConstraintToolType } from '../canvas/interaction';
 import type { ToolModeChangeDetail } from '../canvas/tools/modeChangeEvent';
-import { isAnnotationEnabled } from '../settings/preferences';
+import { ANNOTATION_TOOLS, isToolEnabled } from '../settings/preferences';
 import { showToast } from './toast';
 export { showToast };
 
@@ -40,12 +40,6 @@ const TOOLBAR_SECTIONS: ReadonlyArray<{
 			{ key: 'spline', icon: ICONS.spline_fit, title: 'Fit Point Spline (S)', tooltip: 'Fit Spline (S)' },
 			{ key: 'ellipse', icon: ICONS.ellipse, title: 'Ellipse (E)' },
 			{ key: 'text', icon: ICONS.text, title: 'Text' },
-			{
-				key: 'leader',
-				icon: ICONS.leader,
-				title: 'Leader: a note with an arrow to a curve or a point',
-				tooltip: 'Leader',
-			},
 			{
 				key: 'project',
 				icon: ICONS.project,
@@ -118,6 +112,42 @@ const TOOLBAR_SECTIONS: ReadonlyArray<{
 				icon: ICONS.symmetry,
 				title: 'Symmetry (2 points/circles + 1 line)',
 				tooltip: 'Symmetry',
+			},
+		],
+	},
+	{
+		title: 'Annotate',
+		attr: 'data-tool',
+		items: [
+			{
+				key: 'leader',
+				icon: ICONS.leader,
+				title: 'Leader: a note with an arrow to a curve or a point',
+				tooltip: 'Leader',
+			},
+			{
+				key: 'surface_finish',
+				icon: ICONS.surfaceFinish,
+				title: 'Surface Finish: the roughness of a surface',
+				tooltip: 'Surface Finish',
+			},
+			{
+				key: 'geometric_tolerance',
+				icon: ICONS.geometricTolerance,
+				title: 'Geometric Tolerance: a frame with an arrow',
+				tooltip: 'Geometric Tolerance',
+			},
+			{
+				key: 'datum_feature',
+				icon: ICONS.datumFeature,
+				title: 'Datum: a letter for geometric tolerances',
+				tooltip: 'Datum',
+			},
+			{
+				key: 'detail_view',
+				icon: ICONS.detailView,
+				title: 'Detail View: a part of the drawing, larger on the sheet',
+				tooltip: 'Detail View',
 			},
 		],
 	},
@@ -224,8 +254,16 @@ export class Toolbar {
 
 	/** Shows the tools for annotations that are on in Settings. */
 	updateAnnotations(): void {
-		const button = this.container.querySelector<HTMLButtonElement>('[data-tool="leader"]');
-		if (button) button.hidden = !isAnnotationEnabled('leader');
+		for (const tool of Object.keys(ANNOTATION_TOOLS)) {
+			const button = this.container.querySelector<HTMLButtonElement>(`[data-tool="${tool}"]`);
+			if (button) button.hidden = !isToolEnabled(tool);
+		}
+		// A section without tools goes away with its title and the line above it.
+		this.container.querySelectorAll<HTMLElement>('.toolbar-section').forEach(section => {
+			section.hidden = !section.querySelector('.tool-btn:not([hidden])');
+			const divider = section.previousElementSibling;
+			if (divider instanceof HTMLElement) divider.hidden = section.hidden;
+		});
 	}
 
 	private setupListeners(): void {

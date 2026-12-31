@@ -1,5 +1,7 @@
 import type { EntityName } from './entityNames';
 import type { SketchImage } from './image';
+import type { Hatch } from './hatching';
+import type { DrawingSheet } from './sheet';
 import type { ConstraintSnapshot } from '../solver/constraints/serialization';
 import type { SketchParameter } from '../math/expression';
 import type {
@@ -35,6 +37,9 @@ export interface SketchSnapshot {
 	constraints: ConstraintSnapshot[];
 	parameters?: SketchParameter[];
 	names?: EntityName[];
+	/** The paper of an engineering drawing around the sketch. */
+	sheet?: DrawingSheet;
+	hatches?: Hatch[];
 	idCounter: number;
 }
 
@@ -57,6 +62,8 @@ type SnapshotCollection =
 type HistoryPatch = {
 	collections: Partial<Record<SnapshotCollection, DeltaMap>>;
 	parameters?: DeltaMap<SketchParameter>;
+	sheet?: Change<DrawingSheet>;
+	hatches?: Change<Hatch[]>;
 	idCounter?: { before: number; after: number };
 	changedKeys: string[];
 	coalesce?: boolean;
@@ -141,6 +148,14 @@ function makePatch(before: SketchSnapshot, after: SketchSnapshot): HistoryPatch 
 	const parameterChanges = diffEntries(before.parameters, after.parameters, p => p.name, 'parameters', changedKeys);
 	const patch: HistoryPatch = { collections: changes, changedKeys };
 	if (Object.keys(parameterChanges).length) patch.parameters = parameterChanges;
+	if (!equalValue(before.sheet, after.sheet)) {
+		patch.sheet = { before: before.sheet ?? null, after: after.sheet ?? null };
+		changedKeys.push('sheet');
+	}
+	if (!equalValue(before.hatches, after.hatches)) {
+		patch.hatches = { before: before.hatches ?? null, after: after.hatches ?? null };
+		changedKeys.push('hatches');
+	}
 	if (before.idCounter !== after.idCounter) {
 		patch.idCounter = { before: before.idCounter, after: after.idCounter };
 		changedKeys.push('idCounter');
@@ -163,6 +178,16 @@ function applyPatch(snapshot: SketchSnapshot, patch: HistoryPatch, direction: 'b
 		(result as any)[name] = applyDelta(result[name] as Entity[] | undefined, delta, item => item.id, direction);
 	}
 	if (patch.parameters) result.parameters = applyDelta(result.parameters, patch.parameters, p => p.name, direction);
+	if (patch.sheet) {
+		const sheet = patch.sheet[direction];
+		if (sheet) result.sheet = sheet;
+		else delete result.sheet;
+	}
+	if (patch.hatches) {
+		const hatches = patch.hatches[direction];
+		if (hatches) result.hatches = hatches;
+		else delete result.hatches;
+	}
 	if (patch.idCounter) result.idCounter = patch.idCounter[direction];
 	return result;
 }
@@ -173,6 +198,8 @@ function patchHasChanges(patch: HistoryPatch): boolean {
 	return (
 		Object.values(patch.collections).some(hasDeltaChanges) ||
 		hasDeltaChanges(patch.parameters) ||
+		(!!patch.sheet && !equalValue(patch.sheet.before, patch.sheet.after)) ||
+		(!!patch.hatches && !equalValue(patch.hatches.before, patch.hatches.after)) ||
 		(!!patch.idCounter && patch.idCounter.before !== patch.idCounter.after)
 	);
 }
@@ -211,6 +238,16 @@ export class HistoryManager {
 				mergeDelta(previous.collections[name] ?? (previous.collections[name] = {}), entities);
 			}
 			if (patch.parameters) mergeDelta(previous.parameters ?? (previous.parameters = {}), patch.parameters);
+			if (patch.sheet)
+				previous.sheet = {
+					before: previous.sheet ? previous.sheet.before : patch.sheet.before,
+					after: patch.sheet.after,
+				};
+			if (patch.hatches)
+				previous.hatches = {
+					before: previous.hatches ? previous.hatches.before : patch.hatches.before,
+					after: patch.hatches.after,
+				};
 			if (patch.idCounter)
 				previous.idCounter = {
 					before: previous.idCounter?.before ?? patch.idCounter.before,

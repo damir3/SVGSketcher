@@ -24,6 +24,7 @@ First time setting up the project? See [Prerequisites](#prerequisites).
 - **Patterns and symmetry.** Mirror geometry or repeat it in a circular or rectangular pattern. Suppress individual copies to leave gaps in a pattern.
 - **Constraints.** Fix geometry, join points, or attach a point to a curve or midpoint. Constrain orientation, parallelism, perpendicularity, collinearity, tangency, concentricity, symmetry, and equal lengths or radii. Use the axes and origin as references.
 - **Dimensions and parameters.** Set distances, angles, radii, and diameters. Define a parameter such as `width` under **Edit → Parameters…**, then use `width / 2` in a dimension. Changing `width` updates every dimension that depends on it.
+- **Engineering drawings.** Put a frame and a title block [around the sketch](#drawing-sheet), then print it or save it as PDF. Add leaders, hatching, surface finish symbols, geometric tolerances, and enlarged detail views.
 - **Workspace.** Select by dragging a box, snap to geometry, and switch between solid and engineering lines. The **View** menu controls the grid, closed-region fills, constraint badges, dimension labels, and light or dark theme.
 - **AI agents.** Let any AI agent that controls your browser or supports [MCP](https://modelcontextprotocol.io) [draw and edit in the open sketch](#connect-an-ai-agent). Over MCP, an agent can also work on files without a browser.
 
@@ -31,7 +32,7 @@ First time setting up the project? See [Prerequisites](#prerequisites).
 
 Open an SVG to turn supported shapes and paths into sketch geometry. When saving, choose the units, line width, and which layers appear in the artwork. For example, you can hide dimensions in the exported drawing and still edit them when you reopen the file in SVG Sketcher. The SVG metadata also stores the viewport.
 
-Choose **File → Export DXF…** to pass a drawing to CAD, laser cutting, or CNC software. Lines, arcs, ellipses, and splines stay true curves, and text becomes outlines on its own layer. Engineering lines go to separate layers. DXF has no place for constraints, dimensions, and parameters, so keep the SVG as your working file.
+Choose **File → Export DXF…** to pass a drawing to CAD, laser cutting, or CNC software. Lines, arcs, ellipses, and splines stay true curves, and text becomes outlines on its own layer. Engineering lines go to separate layers. With a [drawing sheet](#drawing-sheet), the DXF can also hold the frame, the title block, and the dimensions as plain lines and text. DXF has no place for constraints and parameters, so keep the SVG as your working file.
 
 Open a DXF the same way as an SVG. The import reads lines, circles, arcs, ellipses, polylines, splines, points, and blocks, and converts the units of the file to millimeters. Hatches, text, and dimensions are left out, and a message lists what was skipped. Binary DXF is not supported.
 
@@ -125,7 +126,17 @@ A leader is a note with an arrow, such as `5×45°`. Choose **Leader**, click a 
 
 The leader follows its curve. Drag its text to move it, or double-click it to edit the text in the inspector.
 
-If you do not need dimension text, leaders, or center lines, turn them off under **File → Settings… → Annotations**. Those already in the sketch stay.
+If you do not need dimension text, leaders, center lines, hatching, or drawing symbols, turn them off under **File → Settings… → Annotations**. Those already in the sketch stay.
+
+### Surface finish, tolerances, and datums
+
+Choose **Surface Finish**, **Geometric Tolerance**, or **Datum**, click a curve, then click where the symbol goes and fill it in. The symbols follow ISO 1302 and ISO 1101. Click close to the curve to stand a surface finish symbol on it; farther away it gets an arrow. Below a part or to the right of it, the text could not be read, so there the symbol always gets an arrow.
+
+The symbols follow their curves. Drag one to move it, or select it to change it in the inspector.
+
+### Hatching
+
+Click inside a closed region and turn on **Hatching** in the inspector to show that the part is cut through there. Set the angle and the spacing of the lines below. The hatching follows the region, leaves out its holes, and stops at the text of dimensions.
 
 ### Center marks and centerlines
 
@@ -136,6 +147,24 @@ A separate point, such as the place for a hole to drill, can have a **Center Mar
 For holes in a ring, as on a flange, select the center mark of one hole, choose **Turn to Center…** in the inspector, and click the center of the ring or a circle around it. The marks of all the holes at the same distance turn, so that one line of each points at the center. When a circle of the centerline type goes through the holes, it takes the place of the other line. **Set Upright** turns the marks back. To turn only some marks, or marks at different distances, select them or their curves first.
 
 To draw an axis, select two things and turn on **Centerline** in the inspector. Between two circles, arcs, ellipses, or points, it goes through their centers. Between two lines, it goes midway.
+
+### Drawing sheet
+
+Choose **File → Drawing Sheet…** to put a frame and a title block around the sketch. Pick a size from A4 to A0, the orientation, and a scale, or leave the scale on **Auto** to get the largest standard one at which the drawing and its dimensions fit. The list has the scales of ISO 5455. For another one, such as 1:3 or 1:2.5, choose **Custom…**. The sketch keeps its real size: at 1:2, an A3 sheet covers 840 × 594 mm of it.
+
+- Double-click a place in the title block to fill it in, or click the title block to see all of its fields in the inspector. Fields may stay empty.
+- Drag the frame or the title block to move the sheet. To remove the sheet, click it and press `Delete`.
+- Your name, the owner, and the paper size are remembered in the browser for new sheets.
+
+With **Drawing sheet** checked when you save, the SVG has the real size of the paper. Lines are 0.5 and 0.25 mm wide, and dimension text is 3.5 mm high, whatever the scale and the zoom. On the canvas, dimension text keeps its size on the screen. **Arrange Dimensions** places labels for the paper. A DXF gets the sheet and the dimensions too if you check them, around the geometry in its real size. In a DXF, hatching goes on under text.
+
+To print the sheet or make a PDF, choose **File → Print or Save as PDF…**. In the print dialog, keep the scale at 100% and leave out headers and footers.
+
+#### Detail views
+
+To show a small part larger on the sheet, choose **Detail View**, then click the middle of the part, its edge, and a free place on the sheet. The view follows the drawing, with its hatching and center lines. Dimensions are drawn on the main view only.
+
+Click the view or the circle around the part to change its letter, scale, or radius in the inspector. Drag either one to move it, or press `Delete` to remove the view.
 
 ### Breaking and extending curves
 

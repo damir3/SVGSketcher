@@ -36,6 +36,9 @@ export type ConstraintType =
 	| 'rectangular_pattern'
 	| 'offset'
 	| 'leader'
+	| 'surface_finish'
+	| 'geometric_tolerance'
+	| 'datum_feature'
 	| 'center_mark'
 	| 'centerline';
 

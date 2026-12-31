@@ -6,6 +6,7 @@ import {
 	createSvgElement,
 	createSvgLine,
 	createSvgPath,
+	fmtCoord,
 	getArcSvgPath,
 	DIMENSION_BELOW_OFFSET_PX,
 	renderDimensionLabel,
@@ -70,6 +71,43 @@ export function distanceToArcDimensionExtension(screen: Vec2, extension: ArcDime
 	);
 }
 
+export interface LabelBox {
+	center: Vec2;
+	angle: number;
+	size: Vec2;
+}
+
+/** Where a line enters and leaves the box of a label, as parts of its length. Null when it passes by. */
+export function partInLabel({ center, angle, size }: LabelBox, [a, b]: readonly [Vec2, Vec2]): [number, number] | null {
+	const reach = (size.x + size.y) / 2;
+	if (
+		Math.max(a.x, b.x) < center.x - reach ||
+		Math.min(a.x, b.x) > center.x + reach ||
+		Math.max(a.y, b.y) < center.y - reach ||
+		Math.min(a.y, b.y) > center.y + reach
+	)
+		return null;
+	const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
+	const local = ({ x, y }: Vec2) => {
+		const [dx, dy] = [x - center.x, y - center.y];
+		return [dx * ux + dy * uy, dy * ux - dx * uy];
+	};
+	const [from, to] = [local(a), local(b)];
+	let [enter, leave] = [0, 1];
+	for (const axis of [0, 1]) {
+		const half = (axis ? size.y : size.x) / 2;
+		const step = to[axis] - from[axis];
+		if (Math.abs(step) < 1e-9) {
+			if (Math.abs(from[axis]) >= half) return null;
+			continue;
+		}
+		const ends = [(-half - from[axis]) / step, (half - from[axis]) / step];
+		enter = Math.max(enter, Math.min(...ends));
+		leave = Math.min(leave, Math.max(...ends));
+	}
+	return enter < leave ? [enter, leave] : null;
+}
+
 /** What a dimension takes up on the screen, without drawing it. */
 export interface DimensionFootprint {
 	/** How its label moves: across the measured span, around a center, away from a vertex, or only along its line. */
@@ -85,7 +123,9 @@ export interface DimensionFootprint {
 	/** Dimension lines and leaders. */
 	lines: Array<[Vec2, Vec2]>;
 	extensions: Array<[Vec2, Vec2]>;
-	label: { center: Vec2; angle: number; size: Vec2 };
+	label: LabelBox;
+	/** Its place says something, so that it stays there when dimensions are arranged. */
+	fixed?: boolean;
 }
 
 export interface LinearDimensionVisualOptions {
@@ -538,7 +578,7 @@ export function renderAngleDimensionVisual(opts: AngleDimensionVisualOptions): v
 		stroke: color,
 		'stroke-width': STROKE_WIDTH.dimension,
 	};
-	const arcPath = `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} A ${rScreen.toFixed(1)} ${rScreen.toFixed(1)} 0 0 ${sweepFlag} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+	const arcPath = `M ${fmtCoord(a.x)} ${fmtCoord(a.y)} A ${fmtCoord(rScreen)} ${fmtCoord(rScreen)} 0 0 ${sweepFlag} ${fmtCoord(b.x)} ${fmtCoord(b.y)}`;
 
 	if (arcLen >= 40) {
 		createSvgPath(

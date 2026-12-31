@@ -20,7 +20,13 @@ import {
 import { getFontSync } from '../../canvas/fonts';
 import { generateTextSvgPathData } from '../../math/textPath';
 import type { GeoCurve } from '../../math/intersection';
-import { Vec2, type XY } from '../../math/vector';
+import { ORIGIN, Vec2, type XY } from '../../math/vector';
+import { hatchedRegions, hatchLines } from '../hatching';
+import { paperSize, scaleFactor, sketchToPaper } from '../sheet';
+import { aroundLabels, labelBoxes } from '../../canvas/hatchDrawing';
+import { Viewport } from '../../canvas/viewport';
+import { detailLetters, drawDetails } from '../../canvas/detailDrawing';
+import { drawingMarkup, paperViewport, SHEET_LINE_WIDTH, sheetMarkup } from '../../canvas/sheetDrawing';
 
 export interface SketchFileMetadata {
 	format: 'svg-sketcher';
@@ -730,6 +736,8 @@ export interface SvgExportSettings {
 
 export type SvgExportOptions = SvgExportLayers &
 	Partial<SvgExportSettings> & {
+		/** Draws the sheet of paper, if the sketch has one. The file gets the size of the paper then, whatever the scale. */
+		sheet?: boolean;
 		/** Keeps the data that opens the sketch for editing in the file. On unless set to false. */
 		metadata?: boolean;
 	};
@@ -758,15 +766,22 @@ export function exportSketchToSVG(
 	if (!Number.isFinite(scale) || scale <= 0) {
 		throw new RangeError('SVG export scale must be finite and positive');
 	}
-	const strokeWidth = layers.strokeWidth ?? SVG_EXPORT_STYLE.strokeWidth;
-	if (!Number.isFinite(strokeWidth) || strokeWidth <= 0) {
+	const savedStrokeWidth = layers.strokeWidth ?? SVG_EXPORT_STYLE.strokeWidth;
+	if (!Number.isFinite(savedStrokeWidth) || savedStrokeWidth <= 0) {
 		throw new RangeError('SVG export line width must be finite and positive');
 	}
+	// On a sheet, everything is in millimeters of paper.
+	const sheet = layers.sheet ? sketch.sheet : null;
+	if (sheet) scale = scaleFactor(sheet.scale);
+	const strokeWidth = sheet ? SHEET_LINE_WIDTH / scale : savedStrokeWidth;
+	// Hundredths of a millimeter would show when enlarged.
+	const digits = 2 + (sheet && scale > 1 ? Math.ceil(Math.log10(scale)) : 0);
 	const solidStroke = ` stroke="${SVG_EXPORT_STYLE.geometryStroke}"`;
 	const includeSolid = layers.solid !== false;
 	const includeEngineeringLines = layers.engineeringLines !== false;
-	const annotationZoom =
-		(layers.dimensions ? dimensions?.viewportZoom : undefined) ?? viewportState?.zoom ?? DEFAULT_ZOOM;
+	const annotationZoom = sheet
+		? paperViewport(sheet.scale).zoom
+		: ((layers.dimensions ? dimensions?.viewportZoom : undefined) ?? viewportState?.zoom ?? DEFAULT_ZOOM);
 	const labelFontSize =
 		DIMENSION_FONT_SIZE / (Number.isFinite(annotationZoom) && annotationZoom > 0 ? annotationZoom : DEFAULT_ZOOM);
 	const labelFontFamily = DIMENSION_TEXT_ATTRS['font-family'].replaceAll('"', '&quot;');
@@ -777,7 +792,7 @@ export function exportSketchToSVG(
 		generator: 'SVG Sketcher',
 		createdAt: new Date().toISOString(),
 		viewport: viewportState,
-		exportSettings: { strokeWidth },
+		exportSettings: { strokeWidth: savedStrokeWidth },
 		snapshot: withoutImageObjectUrls(sketch.takeSnapshot()),
 	};
 
@@ -819,7 +834,8 @@ export function exportSketchToSVG(
 		for (const pt of pts) addSvgBounds(pt);
 		return pts;
 	};
-	const scaleTransform = `scale(${scale})`;
+	const corner = sheet && sketchToPaper(sheet, ORIGIN);
+	const scaleTransform = corner ? `translate(${corner.x} ${corner.y}) scale(${scale})` : `scale(${scale})`;
 
 	for (const image of layers.images === false ? [] : (metadataPayload.snapshot.images ?? [])) {
 		const imageBounds = getImageBounds(image);
@@ -827,7 +843,7 @@ export function exportSketchToSVG(
 		const { x, y, width, height, angle, opacity } = image;
 		const href = `./${encodeURIComponent(image.fileName)}`;
 		const rotation = `rotate(${-angle % 360} ${x} ${-y})`;
-		const transform = scale === 1 ? rotation : `${scaleTransform} ${rotation}`;
+		const transform = scale === 1 && !sheet ? rotation : `${scaleTransform} ${rotation}`;
 		images.push(
 			`<image href="${href}" x="${x - width / 2}" y="${-y - height / 2}" width="${width}" height="${height}" opacity="${opacity}" preserveAspectRatio="none" transform="${transform}" />`
 		);
@@ -855,6 +871,21 @@ export function exportSketchToSVG(
 			`<path d="${region.path}" fill="${SVG_EXPORT_STYLE.regionFill}" fill-opacity="${SVG_EXPORT_STYLE.regionFillOpacity}" fill-rule="evenodd" stroke="${SVG_EXPORT_STYLE.regionStroke}" />`
 		);
 	}
+	const hatchable = sketch.hatches.length ? findSketchRegions(sketch) : [];
+	const labelView = new Viewport();
+	labelView.zoom = annotationZoom;
+	const labels = [
+		...(hatchable.length && layers.dimensions && dimensions ? labelBoxes(sketch, labelView) : []),
+		...(sheet ? detailLetters(sketch, sheet) : []),
+	];
+	const hatching =
+		layers.engineeringLines !== false
+			? hatchedRegions(sketch, hatchable).flatMap(({ region, hatch, step }) =>
+					aroundLabels(hatchLines(region, hatch.angle, step), labels).map(
+						line => `M${line.map(({ x, y }) => `${x.toFixed(digits)} ${(-y).toFixed(digits)}`).join('L')}`
+					)
+				)
+			: [];
 	const includeLineBounds = (type: LineType) =>
 		type === 'solid' ? includeSolid : includeEngineeringLines && isDrawingLineType(type);
 
@@ -865,7 +896,7 @@ export function exportSketchToSVG(
 			pushLineShape(
 				line.lineType,
 				width =>
-					`<line x1="${p1.x.toFixed(2)}" y1="${p1.y.toFixed(2)}" x2="${p2.x.toFixed(2)}" y2="${p2.y.toFixed(2)}"${solidStroke} stroke-width="${width}" stroke-linecap="round" />`
+					`<line x1="${p1.x.toFixed(digits)}" y1="${p1.y.toFixed(digits)}" x2="${p2.x.toFixed(digits)}" y2="${p2.y.toFixed(digits)}"${solidStroke} stroke-width="${width}" stroke-linecap="round" />`
 			);
 			if (line.lineType === 'cutting_plane') {
 				const marks = getCuttingPlaneMarks(p1, p2, strokeWidth, labelFontSize);
@@ -890,7 +921,7 @@ export function exportSketchToSVG(
 		pushLineShape(
 			'centerline',
 			width =>
-				`<line x1="${p1.x.toFixed(2)}" y1="${p1.y.toFixed(2)}" x2="${p2.x.toFixed(2)}" y2="${p2.y.toFixed(2)}"${solidStroke} stroke-width="${width}" stroke-linecap="round" />`
+				`<line x1="${p1.x.toFixed(digits)}" y1="${p1.y.toFixed(digits)}" x2="${p2.x.toFixed(digits)}" y2="${p2.y.toFixed(digits)}"${solidStroke} stroke-width="${width}" stroke-linecap="round" />`
 		);
 	}
 
@@ -902,7 +933,7 @@ export function exportSketchToSVG(
 			pushLineShape(
 				circ.lineType,
 				width =>
-					`<circle cx="${center.x.toFixed(2)}" cy="${center.y.toFixed(2)}" r="${circ.radius.toFixed(2)}"${solidStroke} stroke-width="${width}" fill="${SVG_EXPORT_STYLE.fill}" />`
+					`<circle cx="${center.x.toFixed(digits)}" cy="${center.y.toFixed(digits)}" r="${circ.radius.toFixed(digits)}"${solidStroke} stroke-width="${width}" fill="${SVG_EXPORT_STYLE.fill}" />`
 			);
 		}
 	}
@@ -916,7 +947,7 @@ export function exportSketchToSVG(
 			pushLineShape(
 				arc.lineType,
 				width =>
-					`<path d="M ${ss.x.toFixed(2)} ${ss.y.toFixed(2)} A ${arc.radius.toFixed(2)} ${arc.radius.toFixed(2)} 0 ${largeArcFlag} ${sweepFlag} ${se.x.toFixed(2)} ${se.y.toFixed(2)}"${solidStroke} stroke-width="${width}" stroke-linecap="round" fill="${SVG_EXPORT_STYLE.fill}" />`
+					`<path d="M ${ss.x.toFixed(digits)} ${ss.y.toFixed(digits)} A ${arc.radius.toFixed(digits)} ${arc.radius.toFixed(digits)} 0 ${largeArcFlag} ${sweepFlag} ${se.x.toFixed(digits)} ${se.y.toFixed(digits)}"${solidStroke} stroke-width="${width}" stroke-linecap="round" fill="${SVG_EXPORT_STYLE.fill}" />`
 			);
 		}
 	}
@@ -929,7 +960,7 @@ export function exportSketchToSVG(
 			addSvgBounds(sc, Math.max(r.x, r.y));
 			const deg = sc.angleToPointDeg(smaj);
 			solid.push(
-				`<ellipse cx="${sc.x.toFixed(2)}" cy="${sc.y.toFixed(2)}" rx="${r.x.toFixed(2)}" ry="${r.y.toFixed(2)}" transform="rotate(${deg.toFixed(2)} ${sc.x.toFixed(2)} ${sc.y.toFixed(2)})"${solidStroke} stroke-width="${strokeWidth}" fill="${SVG_EXPORT_STYLE.fill}" />`
+				`<ellipse cx="${sc.x.toFixed(digits)}" cy="${sc.y.toFixed(digits)}" rx="${r.x.toFixed(digits)}" ry="${r.y.toFixed(digits)}" transform="rotate(${deg.toFixed(digits)} ${sc.x.toFixed(digits)} ${sc.y.toFixed(digits)})"${solidStroke} stroke-width="${strokeWidth}" fill="${SVG_EXPORT_STYLE.fill}" />`
 			);
 		}
 	}
@@ -956,7 +987,7 @@ export function exportSketchToSVG(
 				elarc.clockwise
 			);
 			solid.push(
-				`<path d="M ${ss.x.toFixed(2)} ${ss.y.toFixed(2)} A ${r.x.toFixed(2)} ${r.y.toFixed(2)} ${thetaDeg.toFixed(2)} ${largeArc} ${sweepFlag} ${se.x.toFixed(2)} ${se.y.toFixed(2)}"${solidStroke} stroke-width="${strokeWidth}" stroke-linecap="round" fill="${SVG_EXPORT_STYLE.fill}" />`
+				`<path d="M ${ss.x.toFixed(digits)} ${ss.y.toFixed(digits)} A ${r.x.toFixed(digits)} ${r.y.toFixed(digits)} ${thetaDeg.toFixed(digits)} ${largeArc} ${sweepFlag} ${se.x.toFixed(digits)} ${se.y.toFixed(digits)}"${solidStroke} stroke-width="${strokeWidth}" stroke-linecap="round" fill="${SVG_EXPORT_STYLE.fill}" />`
 			);
 		}
 	}
@@ -1058,7 +1089,9 @@ export function exportSketchToSVG(
 		if (!usedPoints.has(pt.id) && !textRectPointIds.has(pt.id)) {
 			bbox.addPoint(pt);
 			const fill = SVG_EXPORT_STYLE.isolatedPointFill;
-			solid.push(`<circle cx="${pt.x.toFixed(2)}" cy="${(-pt.y).toFixed(2)}" r="${strokeWidth}" fill="${fill}" />`);
+			solid.push(
+				`<circle cx="${pt.x.toFixed(digits)}" cy="${(-pt.y).toFixed(digits)}" r="${strokeWidth}" fill="${fill}" />`
+			);
 		}
 	}
 
@@ -1088,6 +1121,12 @@ export function exportSketchToSVG(
 			return `<g id="${id}" transform="${scaleTransform}">\n${content}  </g>`;
 		});
 
+	if (hatching.length) {
+		const style = `fill="none" stroke="${SVG_EXPORT_STYLE.geometryStroke}" stroke-width="${strokeWidth / 2}"`;
+		groups.push(
+			`<g id="hatching" transform="${scaleTransform}">\n    <path d="${hatching.join('')}" ${style} />\n  </g>`
+		);
+	}
 	for (const [type, shapes] of drawingLines) {
 		const { layer, dash } = DRAWING_LINE_STYLES[type];
 		if (shapes.length === 0) continue;
@@ -1104,7 +1143,17 @@ export function exportSketchToSVG(
 		layers.metadata === false
 			? ''
 			: `  <metadata id="sketcher-metadata">\n    <![CDATA[\n${jsonString}\n    ]]>\n  </metadata>\n`;
-	return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">\n${metadata}  ${[...images, ...groups].join('\n  ')}\n</svg>`;
+	const paper = sheet && paperSize(sheet);
+	const size = paper
+		? `width="${paper.width}mm" height="${paper.height}mm" viewBox="0 0 ${paper.width} ${paper.height}"`
+		: `viewBox="${viewBox}"`;
+	const details = sheet ? drawDetails(sketch, sheet, hatchable) : [];
+	if (details.length) {
+		const markup = details.map(detail => drawingMarkup(detail, SVG_EXPORT_STYLE.geometryStroke)).join('');
+		groups.push(`<g id="details">${markup}</g>`);
+	}
+	if (sheet) groups.push(`<g id="sheet">${sheetMarkup(sheet, SVG_EXPORT_STYLE.geometryStroke)}</g>`);
+	return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" ${size}>\n${metadata}  ${[...images, ...groups].join('\n  ')}\n</svg>`;
 }
 
 export function importSketchFromSVG(

@@ -1,5 +1,7 @@
 import type { SvgExportDimensions } from '../model/io/svgIO';
 import type { ViewportState } from '../model/types';
+import type { DrawnShapes } from '../model/drawnShapes';
+import type { SheetScale } from '../model/sheet';
 import type { SketchDocument } from '../model/sketch';
 import type { SketchRevision } from '../model/sketchRevision';
 import type { ImageFile, Screenshot, ScreenshotOptions } from './protocol';
@@ -43,6 +45,10 @@ export interface AutomationHost {
 	viewportState(): ViewportState | undefined;
 	/** Only a page can measure the texts of dimensions and draw pictures, so these are left out without one. */
 	exportDimensions?(strokeWidth?: number): SvgExportDimensions | undefined;
+	/** The same as they are printed on a sheet of this scale. */
+	paperDimensions?(scale: SheetScale): SvgExportDimensions | undefined;
+	/** The same as lines, arcs and texts. */
+	dimensionShapes?(scale: SheetScale): DrawnShapes | undefined;
 	screenshot?(options: ScreenshotOptions, draft?: Draft): Promise<Screenshot>;
 	loadImage?(file: ImageFile): Promise<LoadedImage>;
 }

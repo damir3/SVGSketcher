@@ -1,18 +1,39 @@
 import { DRAWING_LINE_STYLES, SVG_EXPORT_STYLE } from '../../canvas/styles';
+import { drawDetails } from '../../canvas/detailDrawing';
+import { paperShapes, SHEET_LINE_WIDTH, sheetShapes } from '../../canvas/sheetDrawing';
+import { AABB } from '../../math/aabb';
 import { ellipseAxes, ellipseParameterAtPoint } from '../../math/ellipse';
+import { findSketchRegions, type SketchRegion } from '../../math/regions';
 import type { BezierSegment } from '../../math/spline';
 import { getTextContours, type TextContourSegment } from '../../math/textContours';
 import { Vec2, type XY } from '../../math/vector';
 import { centerStrokes } from '../centerLines';
-import { DRAWING_LINE_TYPES, isDrawingLineType, type LineType } from '../lineTypes';
+import type { DrawnShapes } from '../drawnShapes';
+import { hatchedRegions } from '../hatching';
+import { type DrawingLineType, DRAWING_LINE_TYPES, isDrawingLineType, type LineType } from '../lineTypes';
+import { scaleFactor } from '../sheet';
 import type { SketchDocument } from '../sketch';
-import { DXF_CONSTRUCTION_LAYER, DXF_LINETYPES, DXF_TEXT_LAYER, DXF_UNITS, type DxfUnit } from './dxfFormat';
+import {
+	DXF_CONSTRUCTION_LAYER,
+	DXF_DIMENSION_LAYER,
+	DXF_DETAIL_LAYER,
+	DXF_HATCH_LAYER,
+	DXF_LINETYPES,
+	DXF_SHEET_LAYER,
+	DXF_TEXT_LAYER,
+	DXF_UNITS,
+	type DxfUnit,
+} from './dxfFormat';
 
 export interface DxfExportOptions {
 	/** Units of the coordinates in the file. The sketch itself is in millimeters. */
 	units?: DxfUnit;
 	engineeringLines?: boolean;
 	construction?: boolean;
+	/** The frame and the title block, enlarged around the drawing, which keeps its real size. */
+	sheet?: boolean;
+	/** Dimensions as they are drawn. A DXF gets them as plain lines and texts. */
+	dimensions?: DrawnShapes;
 }
 
 export interface DxfExportResult {
@@ -27,6 +48,7 @@ const MODEL_SPACE = '1F';
 const PAPER_SPACE = '1B';
 const FIRST_ENTITY_HANDLE = 0x100;
 const TWO_PI = 2 * Math.PI;
+const DXF_TEXT_STYLE = 'Arial';
 
 /** Group codes that hold real numbers. Every other numeric group is an integer or a handle. */
 const isRealGroup = (code: number) => (code >= 10 && code <= 59) || (code >= 210 && code <= 239);
@@ -51,6 +73,7 @@ const toDegrees = (radians: number) => ((((radians * 180) / Math.PI) % 360) + 36
 export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOptions = {}): DxfExportResult {
 	const unit = DXF_UNITS[options.units ?? 'mm'];
 	const scale = 1 / unit.millimeters;
+	const sheet = options.sheet ? sketch.sheet : null;
 	const entities: Tag[] = [];
 	let handle = FIRST_ENTITY_HANDLE;
 	let skippedTexts = 0;
@@ -67,13 +90,22 @@ export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOpti
 		[code + 10, p.y * scale],
 		[code + 20, 0],
 	];
-	const addEntity = (type: string, subclass: string, layer: string, tags: Tag[]): void => {
+	const addEntity = (
+		type: string,
+		subclass: string,
+		layer: string,
+		tags: Tag[],
+		width?: number,
+		dash?: DrawingLineType
+	): void => {
 		entities.push(
 			[0, type],
 			[5, (handle++).toString(16).toUpperCase()],
 			[330, MODEL_SPACE],
 			[100, 'AcDbEntity'],
 			[8, layer],
+			...(dash ? ([[6, DXF_LINETYPES[dash]]] satisfies Tag[]) : []),
+			...(width === undefined ? [] : [lineWeight(width)]),
 			[100, subclass],
 			...tags
 		);
@@ -167,6 +199,107 @@ export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOpti
 		}
 	};
 
+	const addShapes = ({ paths, arcs, texts }: DrawnShapes, layer: string): void => {
+		for (const { points, closed, filled, width, dash } of paths) {
+			if (filled && (points.length === 3 || points.length === 4)) {
+				const [a, b, c, d = c] = points;
+				// The last two corners of a solid go crosswise.
+				addEntity(
+					'SOLID',
+					'AcDbTrace',
+					layer,
+					[a, b, d, c].flatMap((p, i) => point(p, 10 + i))
+				);
+			} else {
+				addEntity(
+					'LWPOLYLINE',
+					'AcDbPolyline',
+					layer,
+					[
+						[90, points.length],
+						// Dashes go on past the corners.
+						[70, (closed ? 1 : 0) + (dash ? 128 : 0)],
+						...points.flatMap(({ x, y }): Tag[] => [
+							[10, x * scale],
+							[20, y * scale],
+						]),
+					],
+					width,
+					dash
+				);
+			}
+			for (const p of points) drawn.push(p);
+		}
+		for (const { center, radius, from, to, width } of arcs) {
+			const circle: Tag[] = [...point(center), [40, radius * scale]];
+			if (to - from >= TWO_PI - 1e-9) addEntity('CIRCLE', 'AcDbCircle', layer, circle, width);
+			else {
+				addEntity('ARC', 'AcDbCircle', layer, [
+					...circle,
+					[100, 'AcDbArc'],
+					[50, toDegrees(from)],
+					[51, toDegrees(to)],
+				]);
+			}
+		}
+		for (const { text, at, height, angle, centered, narrowing } of texts) {
+			addEntity('TEXT', 'AcDbText', layer, [
+				...point(at),
+				[40, height * scale],
+				[1, formatText(text)],
+				[50, toDegrees(angle)],
+				[41, narrowing],
+				[7, DXF_TEXT_STYLE],
+				...(centered ? ([[72, 1], ...point(at, 11)] satisfies Tag[]) : []),
+				[100, 'AcDbText'],
+				...(centered === 'both' ? ([[73, 2]] satisfies Tag[]) : []),
+			]);
+		}
+	};
+
+	/** A pattern of lines that the program that opens the file draws and can change. */
+	const addHatch = ({ points, holes }: SketchRegion, angle: number, step: number): void => {
+		const turn = (angle * Math.PI) / 180;
+		addEntity('HATCH', 'AcDbHatch', DXF_HATCH_LAYER, [
+			[10, 0],
+			[20, 0],
+			[30, 0],
+			[210, 0],
+			[220, 0],
+			[230, 1],
+			// Parallel lines, 1/8 inch apart when they are not scaled.
+			[2, 'ANSI31'],
+			[70, 0],
+			[71, 0],
+			[91, 1 + holes.length],
+			...[points, ...holes].flatMap((ring, index): Tag[] => [
+				[92, index ? 18 : 3],
+				[72, 0],
+				[73, 1],
+				[93, ring.length],
+				...ring.flatMap(({ x, y }): Tag[] => [
+					[10, x * scale],
+					[20, y * scale],
+				]),
+				[97, 0],
+			]),
+			[75, 0],
+			[76, 1],
+			[52, angle - 45],
+			[41, step / 3.175],
+			[77, 0],
+			[78, 1],
+			[53, angle],
+			[43, 0],
+			[44, 0],
+			[45, -Math.sin(turn) * step * scale],
+			[46, Math.cos(turn) * step * scale],
+			[79, 0],
+			[98, 0],
+		]);
+	};
+
+	const drawn: XY[] = [];
 	const usedPoints = new Set<string>();
 	const textFrameLines = new Set<string>();
 	for (const text of sketch.texts.values()) {
@@ -236,8 +369,21 @@ export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOpti
 		if (!usedPoints.has(p.id)) addEntity('POINT', 'AcDbPoint', '0', point(p));
 	}
 
-	const bounds = sketch.getBoundingBox();
-	for (const point of strokes.flat()) bounds?.addPoint(point);
+	const regions = sketch.hatches.length ? findSketchRegions(sketch) : [];
+	if (options.engineeringLines !== false) {
+		for (const { region, hatch, step } of hatchedRegions(sketch, regions)) {
+			addHatch(region, hatch.angle, step);
+		}
+	}
+	if (options.dimensions) addShapes(options.dimensions, DXF_DIMENSION_LAYER);
+	if (sheet) {
+		addShapes(sheetShapes(sheet), DXF_SHEET_LAYER);
+		for (const detail of drawDetails(sketch, sheet, regions)) addShapes(paperShapes(sheet, detail), DXF_DETAIL_LAYER);
+	}
+
+	const outer = [...strokes.flat(), ...drawn];
+	const bounds = sketch.getBoundingBox() ?? (outer.length ? new AABB(outer[0]) : null);
+	for (const point of outer) bounds?.addPoint(point);
 	const tags: Tag[] = [
 		...section('HEADER', [
 			[9, '$ACADVER'],
@@ -253,7 +399,10 @@ export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOpti
 			...(bounds ? ([[9, '$EXTMIN'], ...point(bounds.min), [9, '$EXTMAX'], ...point(bounds.max)] satisfies Tag[]) : []),
 		]),
 		...section('CLASSES', []),
-		...section('TABLES', writeTables(SVG_EXPORT_STYLE.strokeWidth * scale)),
+		...section(
+			'TABLES',
+			writeTables(scale * (sheet ? SHEET_LINE_WIDTH / scaleFactor(sheet.scale) : SVG_EXPORT_STYLE.strokeWidth), !!sheet)
+		),
 		...section('BLOCKS', [
 			...writeSpaceBlock('*Model_Space', MODEL_SPACE, '20', '21', false),
 			...writeSpaceBlock('*Paper_Space', PAPER_SPACE, '1C', '1D', true),
@@ -278,6 +427,28 @@ export function exportSketchToDXF(sketch: SketchDocument, options: DxfExportOpti
 	return { content: tags.map(([code, value]) => `${code}\r\n${formatValue(code, value)}\r\n`).join(''), skippedTexts };
 }
 
+/** Widths that a DXF can have, in hundredths of a millimeter. */
+const LINE_WEIGHTS = [
+	0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211,
+];
+
+function lineWeight(width: number): Tag {
+	const wanted = width * 100;
+	return [370, LINE_WEIGHTS.reduce((best, w) => (Math.abs(w - wanted) < Math.abs(best - wanted) ? w : best))];
+}
+
+/** Text of an entity, in the plain letters that every version of the format has. */
+function formatText(text: string): string {
+	return (
+		text
+			.replace(/\p{Cc}/gu, ' ')
+			// Both start codes in the text of a DXF.
+			.replace(/\^/g, '^ ')
+			.replace(/%%/g, '\\U+0025\\U+0025')
+			.replace(/[^\x20-\x7e]/g, unit => `\\U+${unit.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`)
+	);
+}
+
 const toXY = ([x, y]: [x: number, y: number]): XY => ({ x, y });
 
 /** The knots the geometry kernel uses for a control spline: the stored ones, or uniform if there are none. */
@@ -291,7 +462,7 @@ function section(name: string, content: Tag[]): Tag[] {
 	return [[0, 'SECTION'], [2, name], ...content, [0, 'ENDSEC']];
 }
 
-function writeTables(dashScale: number): Tag[] {
+function writeTables(dashScale: number, onPaper: boolean): Tag[] {
 	const table = (name: string, handle: string, records: Tag[][], extra: Tag[] = []): Tag[] => [
 		[0, 'TABLE'],
 		[2, name],
@@ -329,6 +500,19 @@ function writeTables(dashScale: number): Tag[] {
 			[70, 0],
 			[62, color],
 			[6, linetypeName],
+			// Off the paper, the program that opens the file decides.
+			...(onPaper ? [lineWeight(name === '0' ? SHEET_LINE_WIDTH : SHEET_LINE_WIDTH / 2)] : []),
+		]);
+	const textStyle = (handle: string, name: string, font: string) =>
+		record('STYLE', handle, '3', 'AcDbTextStyleTableRecord', name, [
+			[70, 0],
+			[40, 0],
+			[41, 1],
+			[50, 0],
+			[71, 0],
+			[42, 2.5],
+			[3, font],
+			[4, ''],
 		]);
 	return [
 		...table('VPORT', '8', []),
@@ -344,22 +528,15 @@ function writeTables(dashScale: number): Tag[] {
 			layer('10', '0'),
 			layer('11', DXF_CONSTRUCTION_LAYER, DXF_LINETYPES.hidden, 8),
 			layer('17', DXF_TEXT_LAYER),
+			layer('18', DXF_DIMENSION_LAYER),
+			layer('19', DXF_SHEET_LAYER),
+			layer('1E', DXF_HATCH_LAYER),
+			layer('22', DXF_DETAIL_LAYER),
 			...DRAWING_LINE_TYPES.map((type, i) =>
 				layer((0x50 + i).toString(16), DRAWING_LINE_STYLES[type].layer, DXF_LINETYPES[type])
 			),
 		]),
-		...table('STYLE', '3', [
-			record('STYLE', '12', '3', 'AcDbTextStyleTableRecord', 'Standard', [
-				[70, 0],
-				[40, 0],
-				[41, 1],
-				[50, 0],
-				[71, 0],
-				[42, 2.5],
-				[3, 'txt'],
-				[4, ''],
-			]),
-		]),
+		...table('STYLE', '3', [textStyle('12', 'Standard', 'txt'), textStyle('1A', DXF_TEXT_STYLE, 'arial.ttf')]),
 		...table('VIEW', '6', []),
 		...table('UCS', '7', []),
 		...table('APPID', '9', [record('APPID', '13', '9', 'AcDbRegAppTableRecord', 'ACAD', [[70, 0]])]),

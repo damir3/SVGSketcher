@@ -1,11 +1,22 @@
+import { findSketchRegions, regionsContainingPoint } from '../math/regions';
 import { Vec2 } from '../math/vector';
 import { addCenterline, addCenterMark } from '../model/centerLines';
 import { setDimensionCaption } from '../model/dimensionCaption';
+import { readDatums } from '../model/drawingSymbols';
+import { HATCH_STYLE, hatchedRegions, setHatch } from '../model/hatching';
 import { addLeader } from '../model/leaders';
+import {
+	addNote,
+	createDatum,
+	createSurfaceFinish,
+	createTolerance,
+	nextDatumLetter,
+	type NotePlacement,
+} from '../model/notes';
 import type { SketchText } from '../model/primitives/text';
 import type { SketchDocument } from '../model/sketch';
 import { growTextFrame } from '../model/textFrames';
-import { LeaderConstraint } from '../solver/constraints';
+import { LeaderConstraint, type NoteConstraint } from '../solver/constraints';
 import { arrangeDimensions } from './dimensionLayout';
 import type { SketchOperation } from './protocol';
 import type { SketchBuilder } from './sketchBuilder';
@@ -50,6 +61,70 @@ export function drawLeader(sketch: SketchDocument, builder: SketchBuilder, opera
 	if (!at) arrangeDimensions(sketch, [leader]);
 }
 
+/** Adds a symbol, at a place that is clear of the drawing unless one is given. */
+function drawSymbol(
+	sketch: SketchDocument,
+	builder: SketchBuilder,
+	{ to, touch, at, as }: Operation<'add_surface_finish' | 'add_tolerance' | 'add_datum'>,
+	create: (id: string, targetId: string, placement: NotePlacement) => NoteConstraint | null
+): void {
+	const name = builder.readName(as);
+	const { id } = builder.find(to);
+	if (!sketch.hasOwnPrimitive(id)) throw new Error(`"${to}" is not a curve or a point that a symbol can go to.`);
+	if (touch && sketch.points.has(id)) throw new Error(`touch is a place on a curve, and "${to}" is a point.`);
+	const placement = { touch: touch && new Vec2(...touch), at: at && new Vec2(...at) };
+	const note = create(sketch.nextId('c_note'), id, placement);
+	if (!addNote(sketch, note)) throw new Error(`"${to}" has no place for a symbol.`);
+	builder.nameOther(name, note!.id);
+	if (!at) arrangeDimensions(sketch, [note!]);
+}
+
+export function drawSurfaceFinish(
+	sketch: SketchDocument,
+	builder: SketchBuilder,
+	operation: Operation<'add_surface_finish'>
+): void {
+	const { text = '', finish, at } = operation;
+	drawSymbol(sketch, builder, operation, (id, targetId, placement) => {
+		const content = { text: oneLine(text, 'text').trim(), finish };
+		const symbol = createSurfaceFinish(sketch, targetId, content, placement, id);
+		const tip = symbol?.getTip(sketch);
+		if (symbol && tip && !at) {
+			// Outside of the part. Where it could not be read there, an arrow leads to it.
+			const bounds = sketch.getBoundingBox(false);
+			const middle = bounds ? Vec2.from(bounds.min).add(bounds.max).multiplyScalar(0.5) : tip;
+			const out = tip.clone().multiplyScalar(2).sub(middle);
+			symbol.standOn(sketch, out);
+		}
+		return symbol;
+	});
+}
+
+export function drawTolerance(
+	sketch: SketchDocument,
+	builder: SketchBuilder,
+	operation: Operation<'add_tolerance'>
+): void {
+	const { kind, value, diameter, modifier, datums = [] } = operation;
+	const content = {
+		kind,
+		tolerance: oneLine(String(value), 'value').trim(),
+		diameter,
+		modifier,
+		datums: readDatums(datums.join(' ')) ?? [],
+	};
+	drawSymbol(sketch, builder, operation, (id, targetId, placement) =>
+		createTolerance(sketch, targetId, content, placement, id)
+	);
+}
+
+export function drawDatum(sketch: SketchDocument, builder: SketchBuilder, operation: Operation<'add_datum'>): void {
+	const letter = operation.letter ?? nextDatumLetter(sketch);
+	drawSymbol(sketch, builder, operation, (id, targetId, placement) =>
+		createDatum(sketch, targetId, letter, placement, id)
+	);
+}
+
 const textFields = ['height', 'align', 'vertical', 'bold', 'italic', 'font'] as const;
 
 export function setText(sketch: SketchDocument, builder: SketchBuilder, operation: Operation<'set_text'>): void {
@@ -79,6 +154,17 @@ export function setText(sketch: SketchDocument, builder: SketchBuilder, operatio
 		throw new Error('A text along a curve has no vertical.');
 	Object.assign(target, change);
 	growTextFrame(sketch, target);
+}
+
+/** Hatches the closed region around a place, or changes the lines that it has. */
+export function setHatching(sketch: SketchDocument, { at, angle, spacing, remove }: Operation<'set_hatching'>): void {
+	const regions = findSketchRegions(sketch);
+	const region = regions[regionsContainingPoint(new Vec2(...at), regions).indexOf(true)];
+	if (!region) throw new Error('There is no closed region at this place. check_sketch finds open ends.');
+	const old = hatchedRegions(sketch, regions).find(each => each.region === region)?.hatch;
+	if (remove && !old) throw new Error('The region at this place is not hatched.');
+	const style = old ?? HATCH_STYLE;
+	setHatch(sketch, region, regions, remove ? null : { angle: angle ?? style.angle, spacing: spacing ?? style.spacing });
 }
 
 export function addCenterMarks(

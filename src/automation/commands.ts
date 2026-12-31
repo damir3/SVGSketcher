@@ -1,4 +1,15 @@
 import { getLoadedFont } from '../canvas/fonts';
+import { isDetailLetter } from '../model/detailViews';
+import {
+	isDatumLetter,
+	MAX_DATUMS,
+	readDatums,
+	surfaceFinishes,
+	toleranceKinds,
+	toleranceModifiers,
+} from '../model/drawingSymbols';
+import { isHatchAngle, isHatchSpacing } from '../model/hatching';
+import { isSheetScale, SHEET_FIELDS, SHEET_FORMATS, SHEET_SCALES, type SheetFormat } from '../model/sheet';
 import { SketchDocument } from '../model/sketch';
 import { commandGuide } from './guide';
 import type { AutomationHost } from './host';
@@ -12,6 +23,8 @@ import {
 	maxFileSize,
 	offsetSides,
 	operationNames,
+	screenshotViews,
+	sheetOrientations,
 	sketchSections,
 	type AgentCommandName,
 	type AgentCommands,
@@ -31,6 +44,7 @@ import {
 	textAligns,
 	textVerticals,
 } from './protocol';
+import { sheetReport } from './sheet';
 import { checkSketch } from './sketchCheck';
 import { checkFree, editSketch } from './sketchEdit';
 import { curveCount, degreesOfFreedom, isDimension, sketchReport, solverState } from './sketchReport';
@@ -109,6 +123,15 @@ const operationFields: Record<SketchOperation['op'], { known: string[]; needed: 
 	set_dimension: { known: ['id', 'expression'], needed: ['id', 'expression'] },
 	place_dimension: { known: ['id', 'at'], needed: ['id', 'at'] },
 	arrange_dimensions: { known: ['ids'], needed: [] },
+	add_surface_finish: { known: ['to', 'text', 'finish', 'touch', 'at', 'as'], needed: ['to'] },
+	add_tolerance: {
+		known: ['to', 'kind', 'value', 'diameter', 'modifier', 'datums', 'touch', 'at', 'as'],
+		needed: ['to', 'kind', 'value'],
+	},
+	add_datum: { known: ['to', 'letter', 'touch', 'at', 'as'], needed: ['to'] },
+	set_hatching: { known: ['at', 'angle', 'spacing', 'remove'], needed: ['at'] },
+	set_sheet: { known: ['format', 'orientation', 'scale', 'at', 'fields', 'remove'], needed: [] },
+	set_detail: { known: ['letter', 'center', 'radius', 'scale', 'at', 'remove'], needed: [] },
 	label_dimension: { known: ['id', 'before', 'after', 'below'], needed: ['id'] },
 	add_leader: { known: ['to', 'text', 'below', 'touch', 'at', 'as'], needed: ['to', 'text'] },
 	add_center_marks: { known: ['ids', 'around', 'extend', 'as'], needed: ['ids'] },
@@ -139,6 +162,7 @@ const operationFields: Record<SketchOperation['op'], { known: string[]; needed: 
 	rename_parameter: { known: ['name', 'to'], needed: ['name', 'to'] },
 	delete_parameter: { known: ['name'], needed: ['name'] },
 };
+const sheetFormats = Object.keys(SHEET_FORMATS) as SheetFormat[];
 const isValue = (value: unknown) => isText(value) || Number.isFinite(value);
 const text = { fits: isText, what: 'text' };
 const value = { fits: isValue, what: 'a number, or an expression as text' };
@@ -214,6 +238,44 @@ const fieldChecks: Record<string, { fits(value: unknown): boolean; what: string 
 	skip: { fits: Array.isArray, what: 'a list of copies' },
 	first: direction,
 	second: direction,
+	format: { fits: value => oneOf(sheetFormats, value), what: `one of ${sheetFormats.join(', ')}` },
+	orientation: { fits: value => oneOf(sheetOrientations, value), what: sheetOrientations.join(' or ') },
+	fields: {
+		fits: value =>
+			isFields(value) &&
+			Object.entries(value).every(([key, entry]) => oneOf(SHEET_FIELDS, key) && typeof entry === 'string'),
+		what: `texts for some of ${SHEET_FIELDS.join(', ')}`,
+	},
+	remove: yesOrNo,
+	finish: { fits: value => oneOf(surfaceFinishes, value), what: `one of ${surfaceFinishes.join(', ')}` },
+	kind: { fits: value => oneOf(toleranceKinds, value), what: `one of ${toleranceKinds.join(', ')}` },
+	modifier: { fits: value => oneOf(toleranceModifiers, value), what: `one of ${toleranceModifiers.join(', ')}` },
+	diameter: yesOrNo,
+	datums: {
+		fits: value => Array.isArray(value) && value.every(isText) && readDatums(value.join(' ')) !== null,
+		what: `up to ${MAX_DATUMS} letters, such as ["A", "B"]`,
+	},
+	letter: { fits: value => isText(value) && isDatumLetter(value), what: 'one or two capital letters' },
+	spacing: { fits: isHatchSpacing, what: 'a number of millimeters from 0.1 to 1000' },
+};
+const scaleForm = `a scale such as "1:2". The standard ones are ${SHEET_SCALES.join(', ')}`;
+
+/** Fields that are something else in one operation than in the others. */
+const ownChecks: Partial<Record<SketchOperation['op'], typeof fieldChecks>> = {
+	add_tolerance: {
+		value: { fits: value => isText(value) || typeof value === 'number', what: 'a text such as "0.05"' },
+	},
+	set_hatching: { angle: { fits: isHatchAngle, what: 'a number of degrees' } },
+	set_detail: {
+		letter: { fits: isDetailLetter, what: 'a capital letter other than I and O' },
+		scale: { fits: isSheetScale, what: scaleForm },
+	},
+	set_sheet: {
+		scale: {
+			fits: value => value === 'auto' || isSheetScale(value),
+			what: `auto, or ${scaleForm}`,
+		},
+	},
 };
 
 function operation(value: unknown, index: number): SketchOperation {
@@ -224,7 +286,8 @@ function operation(value: unknown, index: number): SketchOperation {
 	for (const [key, entry] of Object.entries(value)) {
 		if (key === 'op' || entry === undefined) continue;
 		if (!known.includes(key)) throw wrong(`${op} has no "${key}". It has: ${known.join(', ')}.`);
-		if (!fieldChecks[key].fits(entry)) throw wrong(`${key} is ${fieldChecks[key].what}.`);
+		const { fits, what } = ownChecks[op]?.[key] ?? fieldChecks[key];
+		if (!fits(entry)) throw wrong(`${key} is ${what}.`);
 	}
 	const missing = needed.find(key => value[key] === undefined);
 	if (missing) throw wrong(`${op} needs ${missing}: ${fieldChecks[missing].what}.`);
@@ -272,10 +335,12 @@ function fileRequest(params: unknown): FileToOpen {
 
 function exportRequest(params: unknown): ExportRequest {
 	const svgOnly = ['strokeWidth', 'regions', 'dimensions'];
-	const fields = read(params, ['format', 'units', ...svgOnly, 'engineeringLines', 'construction']);
+	const fields = read(params, ['format', 'units', 'sheet', ...svgOnly, 'engineeringLines', 'construction']);
 	const { format, units = 'mm', strokeWidth } = fields;
 	if (!oneOf(exportFormats, format)) throw invalid(`format is one of: ${exportFormats.join(', ')}.`);
-	const misplaced = (format === 'dxf' ? svgOnly : ['construction']).find(key => fields[key] !== undefined);
+	const misplaced = (
+		format !== 'dxf' ? ['construction'] : fields.sheet ? svgOnly.filter(key => key !== 'dimensions') : svgOnly
+	).find(key => fields[key] !== undefined);
 	if (misplaced) throw invalid(`${misplaced} is not for ${format.toUpperCase()}.`);
 	if (!oneOf(lengthUnits, units) || (format === 'dxf' && units === 'px'))
 		throw invalid(`units is one of: ${lengthUnits.filter(unit => format === 'svg' || unit !== 'px').join(', ')}.`);
@@ -285,8 +350,9 @@ function exportRequest(params: unknown): ExportRequest {
 		format,
 		units,
 		...(strokeWidth === undefined ? {} : { strokeWidth: Number(strokeWidth) }),
-		regions: flag(fields, 'regions', true),
-		dimensions: flag(fields, 'dimensions', false),
+		sheet: flag(fields, 'sheet', false),
+		regions: flag(fields, 'regions', !fields.sheet),
+		...(fields.dimensions === undefined ? {} : { dimensions: flag(fields, 'dimensions', false) }),
 		engineeringLines: flag(fields, 'engineeringLines', true),
 		construction: flag(fields, 'construction', false),
 	};
@@ -304,7 +370,7 @@ function previewRequest(value: unknown): PreviewOptions | undefined {
 function screenshotRequest(params: unknown): ScreenshotOptions {
 	const fields = read(params, screenshotFields);
 	const { view = 'fit', area, maxSize = 1024 } = fields;
-	if (view !== 'current' && view !== 'fit') throw invalid('view is current or fit.');
+	if (!oneOf(screenshotViews, view)) throw invalid(`view is one of: ${screenshotViews.join(', ')}.`);
 	if (!Number.isInteger(maxSize) || Number(maxSize) < 64 || Number(maxSize) > 2048)
 		throw invalid('maxSize is a whole number from 64 to 2048.');
 	if (area !== undefined) {
@@ -430,32 +496,48 @@ export function createCommands(
 	}
 
 	function exportDrawing(request: ExportRequest): MadeFile {
-		const { format, units = 'mm', strokeWidth, regions, dimensions, engineeringLines, construction } = request;
+		const { format, units = 'mm', strokeWidth, regions, engineeringLines, construction } = request;
 		const source = settled();
+		const sheet = request.sheet ? source.sheet : null;
+		if (request.sheet && !sheet)
+			throw new AgentError('invalid_request', 'The drawing has no sheet of paper yet. Add one with set_sheet.');
+		// A drawing on paper is of little use without them.
+		const dimensions = request.dimensions ?? (!!sheet && !!host.paperDimensions);
+		if (dimensions && !host.exportDimensions)
+			throw new AgentError(
+				'unavailable',
+				'Dimensions are drawn only by SVG Sketcher in a browser. Export without them.'
+			);
 		const { version } = revision;
 		if (format === 'dxf') {
 			const { content, skippedTexts } = source.exportDXF({
 				units: units as Exclude<LengthUnit, 'px'>,
 				engineeringLines,
 				construction,
+				sheet: !!sheet,
+				dimensions: sheet && dimensions ? host.dimensionShapes?.(sheet.scale) : undefined,
 			});
-			return made(content, { version, units, ...(skippedTexts ? { textsLeftOut: skippedTexts } : {}) });
+			return made(content, {
+				version,
+				units,
+				...(sheet ? { printAt: sheet.scale, dimensions } : {}),
+				...(skippedTexts ? { textsLeftOut: skippedTexts } : {}),
+			});
 		}
-		if (dimensions && !host.exportDimensions)
-			throw new AgentError(
-				'unavailable',
-				'Dimensions are drawn only by SVG Sketcher in a browser. Export without them.'
-			);
-		const annotations = dimensions ? host.exportDimensions?.(strokeWidth) : undefined;
+		const annotations = !dimensions
+			? undefined
+			: sheet
+				? host.paperDimensions?.(sheet.scale)
+				: host.exportDimensions?.(strokeWidth);
 		const content = source.exportSVG(
 			host.viewportState(),
 			svgScales[units],
-			{ strokeWidth, regions, engineeringLines, images: false, dimensions, metadata: false },
+			{ strokeWidth, sheet: !!sheet, regions, engineeringLines, images: false, dimensions, metadata: false },
 			annotations
 		);
 		return made(content, {
 			version,
-			units,
+			...(sheet ? { page: sheetReport(source).sheet!.page, scale: sheet.scale, dimensions } : { units }),
 			...(source.images.size ? { imagesLeftOut: source.images.size } : {}),
 			...fontsReplaced(source),
 		});
@@ -465,7 +547,12 @@ export function createCommands(
 		status,
 		sketch: params => {
 			const query = sketchQuery(params);
-			return { name: host.name(), version: revision.version, ...sketchReport(settled(), query) };
+			return {
+				name: host.name(),
+				version: revision.version,
+				...sketchReport(settled(), query),
+				...(query.ids ? {} : sheetReport(sketch)),
+			};
 		},
 		measure: params => measureTargets(settled(), measureRequest(params)),
 		check: params => ({ version: revision.version, ...checkSketch(settled(), checkRequest(params)) }),

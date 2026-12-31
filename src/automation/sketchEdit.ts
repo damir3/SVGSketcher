@@ -1,11 +1,24 @@
 import { SketchDocument } from '../model/sketch';
 import { isFrameConstraint } from '../model/textFrames';
-import { addCenterMarks, drawCenterline, drawLeader, labelDimension, setText } from './annotations';
+import {
+	addCenterMarks,
+	drawCenterline,
+	drawDatum,
+	drawLeader,
+	drawSurfaceFinish,
+	drawTolerance,
+	labelDimension,
+	setHatching,
+	setText,
+} from './annotations';
 import { CenterLinesConstraint } from '../solver/constraints';
 import { arrangeDimensions, dimensionPlacement, placeDimension } from './dimensionLayout';
 import type { AutomationHost } from './host';
 import { type LoadedImages, placeImage, setImage } from './images';
 import { AgentError, type AgentCommands, type LineTypeName, type SketchEdit, type SketchOperation } from './protocol';
+import { settleDetails } from '../model/detailViews';
+import { settleHatches } from '../model/hatching';
+import { setDetail, setSheet, sheetReport } from './sheet';
 import { SketchBuilder } from './sketchBuilder';
 import { isModifyOperation, modify } from './sketchModify';
 import {
@@ -142,6 +155,24 @@ function apply(
 				operation.ids?.map(id => builder.labelled(id))
 			);
 			break;
+		case 'set_sheet':
+			setSheet(sketch, operation);
+			break;
+		case 'set_detail':
+			setDetail(sketch, operation);
+			break;
+		case 'add_surface_finish':
+			drawSurfaceFinish(sketch, builder, operation);
+			break;
+		case 'add_tolerance':
+			drawTolerance(sketch, builder, operation);
+			break;
+		case 'add_datum':
+			drawDatum(sketch, builder, operation);
+			break;
+		case 'set_hatching':
+			setHatching(sketch, operation);
+			break;
 		case 'label_dimension':
 			labelDimension(sketch, builder, operation);
 			break;
@@ -228,6 +259,8 @@ export function editSketch(
 	const imageNotes: string[] = [];
 	operations.forEach((operation, index) => {
 		try {
+			settleHatches(draft);
+			settleDetails(draft);
 			apply(draft, builder, operation, pictures, text => imageNotes.push(text));
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -250,6 +283,7 @@ export function editSketch(
 		...boundsReport(draft),
 		...regionsReport(draft),
 		...changedImages(sketch, draft),
+		...(JSON.stringify(sketch.sheet) === JSON.stringify(draft.sheet) ? {} : { sheet: null, ...sheetReport(draft) }),
 		...(notes.length ? { notes } : {}),
 	};
 	if (dryRun) {

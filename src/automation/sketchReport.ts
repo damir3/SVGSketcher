@@ -2,6 +2,7 @@ import { AABB } from '../math/aabb';
 import { findSketchRegions, pointInside, regionsContainingPoint, type SketchRegion } from '../math/regions';
 import { Vec2, type XY } from '../math/vector';
 import { labelPlace } from './dimensionLayout';
+import { hatchedRegions } from '../model/hatching';
 import type { SketchImage } from '../model/image';
 import type { ISketchPrimitive } from '../model/primitives';
 import { getCurveBounds } from '../model/selection';
@@ -13,7 +14,12 @@ import {
 	CenterlineConstraint,
 	CenterMarkConstraint,
 	CircularPatternConstraint,
+	DatumFeatureConstraint,
+	GeometricToleranceConstraint,
 	LeaderConstraint,
+	NoteConstraint,
+	SurfaceFinishConstraint,
+	SymbolConstraint,
 	RectangularPatternConstraint,
 } from '../solver/constraints';
 import type { IConstraint } from '../solver/types';
@@ -39,13 +45,16 @@ export const place = ({ x, y }: XY): Coordinates => [round(x), round(y)];
 
 export function regionsReport(sketch: SketchDocument): Report {
 	const regions = findSketchRegions(sketch);
+	const hatched = new Map(hatchedRegions(sketch, regions).map(({ region, hatch }) => [region, hatch]));
 	return {
 		regions: regions.slice(0, maxRegions).map(region => {
 			const at = pointInside(region);
+			const hatch = hatched.get(region);
 			return {
 				approxArea: round(region.area),
 				...(at ? { at: place(at) } : {}),
 				...(region.holes.length ? { holes: region.holes.length } : {}),
+				...(hatch ? { hatching: { angle: hatch.angle, spacing: hatch.spacing } } : {}),
 			};
 		}),
 		...(regions.length > maxRegions ? { moreRegions: regions.length - maxRegions } : {}),
@@ -188,6 +197,25 @@ function leaderReport(sketch: SketchDocument, leader: LeaderConstraint): Report 
 		text,
 		...(below ? { below } : {}),
 		...(tip ? { touches: place(tip) } : {}),
+		...(at ? { label: place(at) } : {}),
+	};
+}
+
+function symbolReport(sketch: SketchDocument, symbol: SymbolConstraint): Report {
+	const at = labelPlace(sketch, symbol);
+	return {
+		...known(sketch, symbol.id),
+		to: symbol.targetId,
+		...(symbol instanceof SurfaceFinishConstraint ? { surfaceFinish: symbol.finish, text: symbol.text } : {}),
+		...(symbol instanceof GeometricToleranceConstraint
+			? {
+					tolerance: symbol.kind,
+					value: `${symbol.diameter ? 'Ø' : ''}${symbol.tolerance}`,
+					...(symbol.modifier === 'none' ? {} : { modifier: symbol.modifier }),
+					...(symbol.datums.length ? { datums: symbol.datums } : {}),
+				}
+			: {}),
+		...(symbol instanceof DatumFeatureConstraint ? { datum: symbol.letter } : {}),
 		...(at ? { label: place(at) } : {}),
 	};
 }
@@ -353,6 +381,7 @@ export function sketchReport(sketch: SketchDocument, { include = [...sketchSecti
 		({ id, targetPrimitiveId }) => !wanted || wanted.has(id) || (targetPrimitiveId && wanted.has(targetPrimitiveId))
 	);
 	const leaders = constraints.filter(constraint => constraint instanceof LeaderConstraint);
+	const symbols = constraints.filter(constraint => constraint instanceof SymbolConstraint);
 	const marks = constraints.filter(constraint => constraint instanceof CenterMarkConstraint);
 	const axes = constraints.filter(constraint => constraint instanceof CenterlineConstraint);
 	const loose = [...sketch.points.values()].filter(
@@ -390,6 +419,7 @@ export function sketchReport(sketch: SketchDocument, { include = [...sketchSecti
 			? {
 					dimensions: constraints.filter(isDimension).map(dimension => dimensionReport(sketch, dimension)),
 					...(leaders.length ? { leaders: leaders.map(leader => leaderReport(sketch, leader)) } : {}),
+					...(symbols.length ? { symbols: symbols.map(symbol => symbolReport(sketch, symbol)) } : {}),
 				}
 			: {}),
 		...(asked.has('constraints')
@@ -398,7 +428,7 @@ export function sketchReport(sketch: SketchDocument, { include = [...sketchSecti
 						.filter(
 							constraint =>
 								!isDimension(constraint) &&
-								!(constraint instanceof LeaderConstraint) &&
+								!(constraint instanceof NoteConstraint) &&
 								!(constraint instanceof CenterLinesConstraint)
 						)
 						.map(constraint => constraintReport(sketch, constraint)),

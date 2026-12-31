@@ -5,9 +5,13 @@ import { DEFAULT_ZOOM } from './constants';
 import type { AgentTarget } from './automation/startAgent';
 import { SketchDocument } from './model/sketch';
 import { SketchRevision } from './model/sketchRevision';
+import { paperToSketch, scaleFactor } from './model/sheet';
+import { entryText, isSheetField } from './model/titleBlock';
 import { getImageBounds } from './model/image';
 import { Viewport } from './canvas/viewport';
 import { SVGRenderer } from './canvas/renderer';
+import { dimensionShapesOnPaper, dimensionsOnPaper, exportPage } from './canvas/paperExport';
+import { SHEET_LINE_WIDTH } from './canvas/sheetDrawing';
 import { SVG_EXPORT_STYLE } from './canvas/styles';
 import { CanvasInteraction, isEditableElement } from './canvas/interaction';
 import type { SnapReferences } from './canvas/snapping';
@@ -20,6 +24,10 @@ import { DeleteConstraintDialog, type ConfirmConstraintDelete } from './ui/delet
 import { ParametersPopup } from './ui/parameters-popup';
 import { CheckPanel } from './ui/check-panel';
 import { SettingsDialog } from './ui/settings-dialog';
+import { printPage } from './ui/printPage';
+import { SheetDialog } from './ui/sheet-dialog';
+import { SheetCellEditor } from './ui/sheet-cell-editor';
+import { editSheetField } from './ui/panels/sheetPanel';
 import { arrangeForUser, hasLabel } from './ui/arrangeDimensions';
 import { bindHeaderMenus, headerMenus } from './ui/headerMenus';
 import { LinkDialog } from './ui/link-dialog';
@@ -32,7 +40,7 @@ import { setToolIconProvider } from './ui/panels/tools/iconProvider';
 import { preloadFonts, setOnFontLoaded } from './canvas/fonts';
 import { initializeGeometryKernel } from './kernel/browser';
 import { cycleTheme, getNextTheme, initTheme, onThemeChange } from './theme/themeController';
-import { initPreferences, isAnnotationEnabled } from './settings/preferences';
+import { initPreferences, isToolEnabled } from './settings/preferences';
 
 const PIXELS_PER_INCH = 96;
 const PIXELS_PER_MILLIMETER = PIXELS_PER_INCH / 25.4;
@@ -208,12 +216,14 @@ function initApp(options: SketcherOptions): void {
 				</label>
 				<fieldset>
 					<legend>Include in SVG</legend>
+					<label id="sheet-layer" hidden><input type="checkbox" name="layers" value="sheet" checked /> Drawing sheet</label>
 					<label><input type="checkbox" name="layers" value="solid" checked /> Solid geometry</label>
 					<label><input type="checkbox" name="layers" value="engineeringLines" checked /> Engineering lines</label>
 					<label><input type="checkbox" name="layers" value="regions" checked /> Region fills</label>
 					<label><input type="checkbox" name="layers" value="images" checked /> Reference images</label>
 					<label><input type="checkbox" name="layers" value="dimensions" /> Dimensions and angles</label>
 				</fieldset>
+				<p id="sheet-export-note" hidden></p>
 				<p>The editable Sketcher data is saved with the SVG.</p>
 				<div class="svg-export-actions">
 					<button type="button" class="btn-header" id="btn-cancel-svg-export">Cancel</button>
@@ -227,7 +237,7 @@ function initApp(options: SketcherOptions): void {
 	const svg = document.getElementById('cad-svg') as unknown as SVGSVGElement;
 	const toolbarContainer = document.getElementById('toolbar') as HTMLElement;
 	const sidebarContainer = document.getElementById('sidebar') as HTMLElement;
-	bindHeaderMenus(app.querySelector<HTMLElement>('.cad-header')!);
+	bindHeaderMenus(app.querySelector<HTMLElement>('.cad-header')!, openExample);
 	const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
 	const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
 	const btnSnapHeader = document.getElementById('btn-snap-header') as HTMLButtonElement;
@@ -293,13 +303,64 @@ function initApp(options: SketcherOptions): void {
 	});
 
 	const settingsDialog = new SettingsDialog(() => {
-		if (interaction.activeTool === 'leader' && !isAnnotationEnabled('leader')) interaction.setTool('select');
+		if (!isToolEnabled(interaction.activeTool)) interaction.setTool('select');
 		toolbar.updateAnnotations();
 		sidebar.render();
 	});
 	for (const id of ['btn-settings', 'btn-settings-header']) {
 		document.getElementById(id)!.addEventListener('click', () => settingsDialog.open());
 	}
+
+	const sheetDialog = new SheetDialog({
+		sketch,
+		title: () => {
+			const name = document.getElementById('sketch-name')!.textContent ?? '';
+			return name === DEFAULT_SKETCH_NAME ? undefined : name;
+		},
+		onLaidOut: isNew => {
+			if (isNew) showToast('Double-click a place in the title block to fill it in');
+			sketch.clearSelection();
+			interaction.fitToView();
+		},
+	});
+	const openSheetDialog = () => {
+		if (interaction.hasUnfinishedWork()) interaction.setTool('select');
+		sheetDialog.open();
+	};
+	document.getElementById('btn-drawing-sheet')!.addEventListener('click', openSheetDialog);
+	sidebar.onSetUpSheet = openSheetDialog;
+	document.getElementById('btn-print')!.addEventListener('click', () => {
+		if (interaction.hasUnfinishedWork()) interaction.setTool('select');
+		const { sheet } = sketch;
+		const page = exportPage(renderer, sketch);
+		if (!sheet || !page) {
+			showToast('Add a sheet of paper to print the drawing on');
+			openSheetDialog();
+			return;
+		}
+		const name = document.getElementById('sketch-name')!.textContent || DEFAULT_SKETCH_NAME;
+		printPage(page, sheet, name).catch(error => {
+			showToast(`Failed to print: ${error instanceof Error ? error.message : error}`, REFUSAL_TOAST_MS);
+		});
+	});
+	const sheetCellEditor = new SheetCellEditor();
+	interaction.onEditSheetCell = ({ entry, x, y, width, height }) => {
+		const { sheet } = sketch;
+		if (!sheet) return;
+		if (!isSheetField(entry)) {
+			openSheetDialog();
+			return;
+		}
+		const canvas = svg.getBoundingClientRect();
+		const corner = viewport.worldToScreen(paperToSketch(sheet, { x, y }));
+		const zoom = viewport.zoom / scaleFactor(sheet.scale);
+		sheetCellEditor.open({
+			field: entry,
+			value: entryText(sheet, entry),
+			rect: { left: canvas.left + corner.x, top: canvas.top + corner.y, width: width * zoom, height: height * zoom },
+			onCommit: text => editSheetField(sketch, entry, text),
+		});
+	};
 
 	// Connect callbacks
 	interaction.onEditDimension = (constraint, screenPos, isNew) => {
@@ -313,6 +374,8 @@ function initApp(options: SketcherOptions): void {
 	};
 
 	interaction.onViewportChange = () => {
+		// The cell that is being written in has moved.
+		sheetCellEditor.close(true);
 		zoomLevel.textContent = `${Math.round(viewport.zoom * 100)}%`;
 	};
 
@@ -642,6 +705,14 @@ function initApp(options: SketcherOptions): void {
 	const exportUnits = exportForm.querySelector<HTMLSelectElement>('[name="units"]')!;
 	const exportStrokeWidth = exportForm.querySelector<HTMLInputElement>('[name="strokeWidth"]')!;
 	const exportLayers = exportForm.querySelectorAll<HTMLInputElement>('[name="layers"]');
+	const readExportLayers = (): Record<string, boolean> =>
+		Object.fromEntries(Array.from(exportLayers, input => [input.value, input.checked]));
+	/** What to include is remembered apart for sketches and for drawings on a sheet, which are of little use without dimensions. */
+	const layerChoices: Record<'layers' | 'sheetLayers', Record<string, boolean>> = {
+		layers: readExportLayers(),
+		sheetLayers: { ...readExportLayers(), dimensions: true, regions: false, images: false },
+	};
+	let layerChoice: keyof typeof layerChoices = 'layers';
 	let loadRequest = 0;
 	const revision = new SketchRevision(sketch);
 	const checkPanel = new CheckPanel(document.getElementById('check-panel')!, {
@@ -676,6 +747,7 @@ function initApp(options: SketcherOptions): void {
 			sketch.images.size ||
 			sketch.parameters.size ||
 			sketch.constraints.size ||
+			sketch.sheet ||
 			sketch.canUndo();
 		if (hasContent && !window.confirm('Start a new sketch? Unsaved changes will be lost.')) return;
 		resetSketch();
@@ -709,23 +781,47 @@ function initApp(options: SketcherOptions): void {
 			if (Number.isFinite(saved.strokeWidth) && saved.strokeWidth >= Number(exportStrokeWidth.min)) {
 				exportStrokeWidth.value = String(saved.strokeWidth);
 			}
-			exportLayers.forEach(input => {
-				if (typeof saved.layers?.[input.value] === 'boolean') input.checked = saved.layers[input.value];
-			});
+			for (const choice of ['layers', 'sheetLayers'] as const) {
+				for (const layer of Object.keys(layerChoices[choice])) {
+					const checked = saved[choice]?.[layer];
+					if (typeof checked === 'boolean') layerChoices[choice][layer] = checked;
+				}
+			}
+			showLayerChoice();
 		}
 	} catch {
 		// Keep the defaults when stored settings are invalid or storage is unavailable.
 	}
+	function showLayerChoice(): void {
+		exportLayers.forEach(input => {
+			input.checked = layerChoices[layerChoice][input.value];
+		});
+	}
+	/** Fits the options to the sketch, which may have got a sheet or lost it. */
+	function updateExportForm(): void {
+		const { sheet } = sketch;
+		const choice = sheet ? 'sheetLayers' : 'layers';
+		if (choice !== layerChoice) {
+			layerChoice = choice;
+			showLayerChoice();
+		}
+		document.getElementById('sheet-layer')!.hidden = !sheet;
+		// The size of the paper decides these.
+		const onPaper = !!sheet && layerChoices.sheetLayers.sheet;
+		exportUnits.disabled = exportStrokeWidth.disabled = onPaper;
+		const note = document.getElementById('sheet-export-note')!;
+		note.hidden = !onPaper;
+		if (onPaper) {
+			note.textContent = `The page is ${sheet.format} in its real size, at ${sheet.scale}. Lines are ${SHEET_LINE_WIDTH} and ${SHEET_LINE_WIDTH / 2} mm wide, and dimension text is 3.5 mm high.`;
+		}
+	}
 	function saveExportSettings(): void {
 		if (!exportStrokeWidth.validity.valid) return;
-		const layers: Record<string, boolean> = {};
-		exportLayers.forEach(input => {
-			layers[input.value] = input.checked;
-		});
+		layerChoices[layerChoice] = readExportLayers();
 		try {
 			localStorage.setItem(
 				exportSettingsKey,
-				JSON.stringify({ units: exportUnits.value, strokeWidth: exportStrokeWidth.valueAsNumber, layers })
+				JSON.stringify({ units: exportUnits.value, strokeWidth: exportStrokeWidth.valueAsNumber, ...layerChoices })
 			);
 		} catch {
 			// Export remains available when browser storage is unavailable.
@@ -749,9 +845,13 @@ function initApp(options: SketcherOptions): void {
 			return undefined;
 		}
 	}
-	exportForm.addEventListener('change', saveExportSettings);
+	exportForm.addEventListener('change', () => {
+		saveExportSettings();
+		updateExportForm();
+	});
 	function openExportDialog(): void {
 		if (exportDialog.open) return;
+		updateExportForm();
 		if (exportFileName) exportFileName.value = toFileName(sketchName.textContent ?? '', 'svg');
 		exportDialog.showModal();
 	}
@@ -779,6 +879,7 @@ function initApp(options: SketcherOptions): void {
 	}
 
 	btnSvg.addEventListener('click', () => {
+		updateExportForm();
 		// The dialog shows what is wrong with its values.
 		if (savedFile && svgAction === 'save' && exportForm.checkValidity()) void saveAgain(savedFile);
 		else openExportDialog();
@@ -793,18 +894,24 @@ function initApp(options: SketcherOptions): void {
 		const scale = SVG_EXPORT_UNITS.find(({ id }) => id === unit)?.scale ?? PIXELS_PER_MILLIMETER;
 		const layers = settings.getAll('layers');
 		const strokeWidth = exportStrokeWidth.valueAsNumber;
+		const sheet = layers.includes('sheet') ? sketch.sheet : null;
+		const exportDimensions = () =>
+			sheet
+				? dimensionsOnPaper(renderer, sketch, sheet.scale)
+				: renderer.exportDimensions(sketch, viewport, strokeWidth);
 		return sketch.exportSVG(
 			viewport.getState(),
 			scale,
 			{
 				strokeWidth,
+				sheet: sheet !== null,
 				regions: layers.includes('regions'),
 				solid: layers.includes('solid'),
 				engineeringLines: layers.includes('engineeringLines'),
 				images: layers.includes('images'),
 				dimensions: layers.includes('dimensions'),
 			},
-			layers.includes('dimensions') ? renderer.exportDimensions(sketch, viewport, strokeWidth) : undefined
+			layers.includes('dimensions') ? exportDimensions() : undefined
 		);
 	}
 
@@ -822,10 +929,14 @@ function initApp(options: SketcherOptions): void {
 	const btnDxf = document.getElementById('btn-export-dxf') as HTMLButtonElement;
 	const dxfExportDialog = new DxfExportDialog();
 	btnDxf.addEventListener('click', () => {
-		dxfExportDialog.open(toFileName(sketchName.textContent ?? '', 'dxf'));
+		dxfExportDialog.open(toFileName(sketchName.textContent ?? '', 'dxf'), sketch.sheet);
 	});
 	dxfExportDialog.onExport = async (exportOptions, typedName) => {
-		const { content, skippedTexts } = sketch.exportDXF(exportOptions);
+		const { sheet } = sketch;
+		const { content, skippedTexts } = sketch.exportDXF({
+			...exportOptions,
+			dimensions: sheet && exportOptions.dimensions ? dimensionShapesOnPaper(renderer, sketch, sheet.scale) : undefined,
+		});
 		if (!(await askAndSave(content, 'dxf', 'application/dxf', typedName))) return;
 		dxfExportDialog.close();
 		if (skippedTexts) {
@@ -851,9 +962,12 @@ function initApp(options: SketcherOptions): void {
 		return { notes };
 	}
 
-	function openSvg(fileName: string, content: string): OpenResult {
+	function openSvg(fileName: string, content: string, imageUrls?: Record<string, string>): OpenResult {
 		const result = sketch.importSVG(content);
 		if (!result.success) return { error: result.error || 'Unknown error', notes: [] };
+		for (const image of sketch.images.values()) {
+			if (imageUrls) image.objectUrl = imageUrls[`../samples/${image.fileName}`];
+		}
 		setFile(fileName);
 		updateUndoRedoButtons();
 		if (result.exportSettings) {
@@ -868,7 +982,9 @@ function initApp(options: SketcherOptions): void {
 		} else {
 			fitToView(false);
 		}
-		const notes = sketch.images.size ? ['Use Replace Image to relink its images.'] : [];
+		const notes = Array.from(sketch.images.values()).some(image => !image.objectUrl)
+			? ['Use Replace Image to relink its images.']
+			: [];
 		showToast(notes.length ? `Opened: ${fileName}. ${notes[0]}` : `Opened: ${fileName}`);
 		return { notes };
 	}
@@ -876,6 +992,25 @@ function initApp(options: SketcherOptions): void {
 	function openContent(fileName: string, content: string): OpenResult {
 		loadRequest++;
 		return (/\.dxf$/i.test(fileName) ? openDxf : openSvg)(fileName, content);
+	}
+
+	async function openExample(name: string, load: () => Promise<string>): Promise<void> {
+		const request = ++loadRequest;
+		let content: string;
+		try {
+			content = await load();
+		} catch {
+			if (request === loadRequest) showToast(`Failed to load ${name}`);
+			return;
+		}
+		if (request !== loadRequest) return;
+		const images = import.meta.glob<string>('../samples/*.{png,jpg,jpeg,webp}', {
+			query: '?url',
+			import: 'default',
+			eager: true,
+		});
+		const { error } = openSvg(name, content, images);
+		if (error) alert(`Failed to load ${name}: ${error}`);
 	}
 
 	function loadSketchFile(file: File): void {
@@ -1059,7 +1194,11 @@ function initApp(options: SketcherOptions): void {
 	/** Why an agent has to wait with its changes. */
 	function busyReason(): string | undefined {
 		if (document.querySelector('dialog[open]')) return 'A dialog is open in SVG Sketcher.';
-		if (document.querySelector('.dimension-popup:not(.hidden), .inspector-inline-editor:not(.hidden)'))
+		if (
+			document.querySelector(
+				'.dimension-popup:not(.hidden), .inspector-inline-editor:not(.hidden), .sheet-cell-editor:not(.hidden)'
+			)
+		)
 			return 'The user is typing a value in SVG Sketcher.';
 		if (interaction.hasUnfinishedWork())
 			return `The user is in the middle of something in SVG Sketcher (tool: ${interaction.activeTool}).`;
@@ -1088,6 +1227,8 @@ function initApp(options: SketcherOptions): void {
 		newSketch: resetSketch,
 		openFile: openContent,
 		exportDimensions: strokeWidth => renderer.exportDimensions(sketch, viewport, strokeWidth),
+		paperDimensions: scale => dimensionsOnPaper(renderer, sketch, scale),
+		dimensionShapes: scale => dimensionShapesOnPaper(renderer, sketch, scale),
 		showToast,
 	});
 	options.onReady?.({

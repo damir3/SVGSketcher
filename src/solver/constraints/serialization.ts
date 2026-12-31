@@ -1,3 +1,4 @@
+import type { SurfaceFinish } from '../../model/drawingSymbols';
 import type { DimensionCaption, IConstraint } from '../types';
 import {
 	BaseConstraint,
@@ -27,7 +28,11 @@ import {
 	EllipticalArcEndpointsConstraint,
 	PointToLineDistanceConstraint,
 	OffsetConstraint,
+	DatumFeatureConstraint,
+	GeometricToleranceConstraint,
 	LeaderConstraint,
+	SurfaceFinishConstraint,
+	type ToleranceContent,
 	CenterMarkConstraint,
 	CenterlineConstraint,
 	SymmetryConstraint,
@@ -204,6 +209,22 @@ type ConstraintSnapshotData =
 			text: string;
 			below?: string;
 	  }
+	| {
+			type: 'surface_finish';
+			targetId: string;
+			along: number;
+			offset: { x: number; y: number };
+			finish: SurfaceFinish;
+			text: string;
+			standsOn?: 1 | -1;
+	  }
+	| ({
+			type: 'geometric_tolerance';
+			targetId: string;
+			along: number;
+			offset: { x: number; y: number };
+	  } & Required<ToleranceContent>)
+	| { type: 'datum_feature'; targetId: string; along: number; offset: { x: number; y: number }; letter: string }
 	| { type: 'center_mark'; targetId: string; aroundId?: string; extend: number }
 	| { type: 'centerline'; firstId: string; secondId: string; extend: number }
 	| { type: 'concentric'; c1CenterId: string; c2CenterId: string }
@@ -275,6 +296,9 @@ const constraintClasses: Record<string, { prototype: BaseConstraint }> = {
 	point_to_line_distance: PointToLineDistanceConstraint,
 	offset: OffsetConstraint,
 	leader: LeaderConstraint,
+	surface_finish: SurfaceFinishConstraint,
+	geometric_tolerance: GeometricToleranceConstraint,
+	datum_feature: DatumFeatureConstraint,
 	center_mark: CenterMarkConstraint,
 	centerline: CenterlineConstraint,
 	symmetry: SymmetryConstraint,

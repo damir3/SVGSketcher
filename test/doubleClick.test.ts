@@ -30,6 +30,7 @@ function opensEditor({ gap, detail, distance = 0 }: { gap: number; detail: numbe
 		highlightManager: { clear() {}, update() {} },
 		render() {},
 		regionPick: { clear() {} },
+		sheetPick: { set() {} },
 		onEditDimension: () => {
 			opened = true;
 		},

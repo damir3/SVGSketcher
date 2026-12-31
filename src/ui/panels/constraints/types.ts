@@ -14,7 +14,9 @@ export interface ConstraintFieldConfig {
 	id: string;
 	label: string;
 	unit?: string;
-	type?: 'number' | 'text';
+	type?: 'number' | 'text' | 'select';
+	/** Of a select. */
+	options?: readonly { value: string; label: string }[];
 	/** Room for words rather than a number. */
 	wide?: boolean;
 	placeholder?: string;

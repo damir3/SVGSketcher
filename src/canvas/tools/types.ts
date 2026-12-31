@@ -81,6 +81,10 @@ export type ToolType =
 	| 'image'
 	| 'project'
 	| 'leader'
+	| 'surface_finish'
+	| 'geometric_tolerance'
+	| 'datum_feature'
+	| 'detail_view'
 	| 'turn_marks'
 	| DrawingPrimitiveToolType
 	| ConstraintToolType;

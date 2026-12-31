@@ -24,6 +24,10 @@ export const MILLIMETERS_BY_UNIT_CODE: Readonly<Record<number, number>> = {
 
 export const DXF_CONSTRUCTION_LAYER = 'construction';
 export const DXF_TEXT_LAYER = 'text';
+export const DXF_DIMENSION_LAYER = 'dimensions';
+export const DXF_HATCH_LAYER = 'hatching';
+export const DXF_DETAIL_LAYER = 'details';
+export const DXF_SHEET_LAYER = 'sheet';
 
 /** Standard AutoCAD linetype names for the engineering lines of a sketch. */
 export const DXF_LINETYPES: Record<DrawingLineType, string> = {
