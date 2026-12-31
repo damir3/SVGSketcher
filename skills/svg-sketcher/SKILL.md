@@ -18,7 +18,7 @@ Use `open_file` for an existing SVG or DXF. Opening a file or starting a new ske
 
 - Inspect existing geometry, dimensions and parameters with `get_sketch`. Change a driving parameter or dimension when possible. Scaling a sketch can remove constraints.
 - Call `describe_commands` before the first edit for current syntax. Lengths are in mm and angles in degrees. X points right and Y points up.
-- Give reusable features names with `as`. Use shared endpoints, construction geometry, symmetry, patterns and expressions to preserve relationships. Numeric coordinates seed the solver. String expressions drive dimensions. A point at [0, 0] is anchored.
+- Give reusable features names with `as`. Use shared endpoints, construction geometry, symmetry, patterns and expressions to preserve relationships. Numeric coordinates seed the solver. String expressions drive dimensions. A coordinate that follows parameters may be zero or negative and change its sign with them, such as `["-radius * cos(turn)", "rise"]`; sizes stay positive. A point at [0, 0] is anchored.
 - Send related operations together in `edit_sketch` with a short `label` and the latest `sketch.version` as `expectedVersion`. Use `dryRun: true` to try uncertain changes. A failed edit applies nothing. On a version conflict, reread the sketch and adapt. On a solver conflict, inspect the reported constraints before relaxing any.
 
 For a 60 × 40 mm plate with a centered Ø12 mm hole, use these operations in an empty sketch. Changing just `width` later keeps the hole centered.

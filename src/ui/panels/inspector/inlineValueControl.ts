@@ -1,3 +1,4 @@
+import { dimensionExpression } from '../../../model/dimensionValue';
 import { updateExpressionPreview } from '../../expression-preview';
 import type { InspectorContext } from './types';
 
@@ -24,7 +25,8 @@ export interface InlineValueControlOptions {
 	getDisplayValue: () => string;
 	getInitialInputValue: () => string;
 	getExpression?: () => string | undefined;
-	validate?: (val: number) => boolean;
+	/** With the expression, unless the text is a plain number. */
+	validate?: (val: number, expression?: string) => boolean;
 	step?: number;
 	max?: number;
 	commit: (text: string, evaluatedValue: number) => boolean;
@@ -138,7 +140,11 @@ export function bindInlineValueControl(
 			return;
 		}
 		const evalRes = context.sketch.evaluateExpression(text);
-		if (!evalRes.isValid || evalRes.value === undefined || !validate(evalRes.value)) {
+		if (
+			!evalRes.isValid ||
+			evalRes.value === undefined ||
+			!validate(evalRes.value, dimensionExpression(text, evalRes.referencedVars))
+		) {
 			if (fromEnter) showError(evalRes.error ? `! ${evalRes.error}` : '! Invalid value');
 			else closeEditor(false);
 			return;

@@ -72,6 +72,14 @@ export class DistanceConstraint extends BaseConstraint {
 		this.name = this.displayName;
 	}
 
+	/**
+	 * Whether this is a coordinate of a point, measured from an axis to one side of it. An expression may then
+	 * give zero, or a negative value for the other side.
+	 */
+	get isCoordinate(): boolean {
+		return this.side !== undefined && this.orientation !== 'aligned' && !this.circleIds;
+	}
+
 	get isRadialGap(): boolean {
 		return !!this.circleIds && !this.perimeterMode;
 	}
@@ -376,7 +384,7 @@ export class DistanceConstraint extends BaseConstraint {
 	}
 
 	private dimensionText(): string {
-		return this.captioned(formatDimensionValue(this.targetDistance));
+		return this.captioned(formatDimensionValue(Math.abs(this.targetDistance)));
 	}
 
 	getFootprint(sketch: SketchDocument, viewport: Viewport): DimensionFootprint | null {

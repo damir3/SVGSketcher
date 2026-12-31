@@ -6,6 +6,7 @@ import {
 	type InlineValueControlOptions,
 } from '../inspector/inlineValueControl';
 import { isAnnotationEnabled } from '../../../settings/preferences';
+import { allowsDimensionValue } from '../../../model/dimensionValue';
 import { captionParts, setDimensionCaption } from '../../../model/dimensionCaption';
 import type { InspectorContext, ISidebarPanel } from '../inspector/types';
 import type { BaseConstraint } from '../../../solver/constraints/base';
@@ -334,7 +335,7 @@ export class ConstraintPanel implements ISidebarPanel {
 			getDisplayValue: () => dim.getValue(context),
 			getInitialInputValue: () => this.getDimensionEditInfo(context).initialValue,
 			getExpression: () => c.expression,
-			validate: val => Number.isFinite(val) && val > 0,
+			validate: (val, expression) => allowsDimensionValue(c, val, expression),
 			step: info.isAngle ? 0.5 : 0.1,
 			max: info.isAngle ? (c.name.includes('Arc') ? 359.9 : 179.9) : Infinity,
 			commit: text =>

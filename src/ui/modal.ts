@@ -5,6 +5,7 @@ import type {
 	PointToLineDistanceConstraint,
 	OffsetConstraint,
 } from '../solver/constraints';
+import { allowsDimensionValue, dimensionExpression } from '../model/dimensionValue';
 import type { SketchDocument } from '../model/sketch';
 import type { Vec2 } from '../math/vector';
 import { updateExpressionPreview } from './expression-preview';
@@ -214,7 +215,10 @@ export class DimensionModal {
 
 		const text = input.value.trim();
 		const evalRes = this.sketch.evaluateExpression(text);
-		if (evalRes.isValid && evalRes.value !== undefined && Number.isFinite(evalRes.value) && evalRes.value > 0) {
+		const allowed =
+			evalRes.value !== undefined &&
+			allowsDimensionValue(this.currentConstraint, evalRes.value, dimensionExpression(text, evalRes.referencedVars));
+		if (evalRes.isValid && allowed) {
 			if (this.sketch.updateDimensionalConstraint(this.currentConstraint.id, text, this.currentMode)) {
 				this.close();
 			} else {

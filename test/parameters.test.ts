@@ -20,6 +20,36 @@ describe('CAD Parameters, Equations & Geometry Integration', () => {
 		return { doc, distance };
 	}
 
+	it('takes a coordinate to zero and across its axis by its expression, but keeps a typed length positive', () => {
+		const doc = new SketchDocument();
+		doc.addParameter('x', '30');
+		const p = doc.addPoint({ x: 30, y: 10 });
+		const coordinate = doc.addOriginDistanceConstraint(p.id, 30, 'horizontal')!;
+		const height = doc.addOriginDistanceConstraint(p.id, 10, 'vertical')!;
+		assert.ok(doc.updateDimensionalConstraint(coordinate.id, 'x'));
+		for (const value of [-20, 0, 45, -45]) {
+			assert.ok(doc.updateParameter('x', 'x', String(value)).success);
+			assert.ok(Math.abs(p.x - value) < 1e-6, `${p.x} is not ${value}`);
+			assert.ok(Math.abs(p.y - 10) < 1e-6);
+			assert.equal(doc.lastSolverResult?.degreesOfFreedom, 0);
+			assert.ok(!coordinate.isReference);
+		}
+		const copy = new SketchDocument();
+		copy.restoreSnapshot(doc.takeSnapshot());
+		copy.solve();
+		assert.ok(Math.abs(copy.points.get(p.id)!.x + 45) < 1e-6);
+		assert.ok(doc.addOriginDistanceConstraint(p.id, undefined, 'horizontal'), 'the dimension is found, not doubled');
+
+		assert.equal(doc.updateDimensionalConstraint(height.id, '-10'), false);
+		assert.equal(doc.updateDimensionalConstraint(height.id, 0), false);
+		assert.ok(doc.updateDimensionalConstraint(height.id, 'x / 3'));
+		assert.ok(Math.abs(p.y + 15) < 1e-6);
+		// A distance from the origin has no side to be on.
+		const q = doc.addPoint({ x: 3, y: 4 });
+		const length = doc.addOriginDistanceConstraint(q.id, 5)!;
+		assert.equal(doc.updateDimensionalConstraint(length.id, 'x'), false);
+	});
+
 	it('rejects non-positive dimension results and deletion of a referenced parameter without changing history', () => {
 		const { doc, distance } = parameterizedLine();
 		const before = doc.takeSnapshot();

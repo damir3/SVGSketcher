@@ -1644,8 +1644,13 @@ export class SketchDocument {
 		return this.solverCoordinator.dragCircleRadius(circleOrArcId, targetRadius);
 	}
 
-	applyConstraintValueDirectly(c: IConstraint, newValue: number, displayMode?: 'radius' | 'diameter'): boolean {
-		return applyConstraintValueDirectly(this, c, newValue, displayMode);
+	applyConstraintValueDirectly(
+		c: IConstraint,
+		newValue: number,
+		displayMode?: 'radius' | 'diameter',
+		expression?: string
+	): boolean {
+		return applyConstraintValueDirectly(this, c, newValue, displayMode, expression);
 	}
 
 	updateDimensionalConstraint(

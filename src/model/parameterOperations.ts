@@ -1,4 +1,5 @@
 import type { SketchDocument } from './sketch';
+import { allowsDimensionValue } from './dimensionValue';
 import { CircularPatternConstraint, RectangularPatternConstraint } from '../solver/constraints';
 import {
 	validateExpression,
@@ -138,12 +139,12 @@ function prepareParameterUpdates(
 		} else if (c.expression) {
 			const dimension = evaluate(c.expression);
 			if (!dimension) continue;
-			if (dimension.value <= 0) {
+			if (!allowsDimensionValue(c, dimension.value, dimension.formula)) {
 				errors.set(c.id, `${dimension.formula} = ${dimension.value} — Dimension must be positive`);
 				continue;
 			}
 			updates.set(c.id, () => {
-				if (!sketch.applyConstraintValueDirectly(c, dimension.value)) return false;
+				if (!sketch.applyConstraintValueDirectly(c, dimension.value, undefined, dimension.formula)) return false;
 				c.expression = dimension.formula;
 				return true;
 			});

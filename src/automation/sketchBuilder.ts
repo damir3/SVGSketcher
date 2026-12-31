@@ -1,3 +1,4 @@
+import { allowsDimensionValue } from '../model/dimensionValue';
 import type { SketchDocument } from '../model/sketch';
 import type { IConstraint } from '../solver/types';
 import type { XY } from '../math/vector';
@@ -355,34 +356,38 @@ export class SketchBuilder {
 		}
 		if (!Array.isArray(value) || value.length !== 2) throw new Error(`${what} is [x, y], or the name of a point.`);
 		const [x, y] = [this.amount(value[0], `${what}, x`), this.amount(value[1], `${what}, y`)];
-		const id = this.pointAt(x.value, y.value);
-		this.followAxis(id, 'horizontal', x, what);
-		this.followAxis(id, 'vertical', y, what);
+		const id = this.pointAt(x.value, y.value, Boolean(x.follows || y.follows));
+		this.followAxis(id, 'horizontal', x);
+		this.followAxis(id, 'vertical', y);
 		return id;
 	}
 
-	private followAxis(
-		id: string,
-		orientation: 'horizontal' | 'vertical',
-		{ value, expression, follows }: Amount,
-		what: string
-	): void {
+	private followAxis(id: string, orientation: 'horizontal' | 'vertical', { value, expression, follows }: Amount): void {
 		if (expression === undefined || (!follows && Math.abs(value) <= near)) return;
-		if (Math.abs(value) <= near)
-			throw new Error(`${what}: "${expression}" is zero now, and a dimension cannot be. Write 0, or move the origin.`);
-		const dimension = this.sketch.addOriginDistanceConstraint(id, Math.abs(value), orientation);
-		if (dimension) this.write(dimension, value < 0 ? `-(${expression})` : expression);
+		// A dimension that is there already may have the point on the other side of its axis now.
+		const held = this.sketch.getDistanceConstraint('origin', id, orientation);
+		const side = held?.side ?? (value < 0 ? -1 : 1);
+		const dimension = held ?? this.sketch.addOriginDistanceConstraint(id, Math.abs(value), orientation);
+		if (dimension) this.write(dimension, side < 0 ? `-(${expression})` : expression);
 	}
 
-	/** Points given at one place are one point. */
-	private pointAt(x: number, y: number): string {
+	/** Whether an expression holds the point at a distance from an axis. */
+	private follows(id: string): boolean {
+		return (['x', 'y'] as const).some(axis => Boolean(this.sketch.getPointToAxisConstraint(id, axis)?.expression));
+	}
+
+	/** Points given at one place are one point. One that only expressions bring to the origin now is not held there. */
+	private pointAt(x: number, y: number, moves = false): string {
 		const { sketch } = this;
+		const atOrigin = Math.abs(x) <= near && Math.abs(y) <= near;
+		const other = (id: string) =>
+			atOrigin && (moves ? sketch.getOriginConstraint(id)?.type === 'coincident' : this.follows(id));
 		const frames = allFrameParts(sketch);
 		for (const { id } of sketch.points.values()) {
-			if (this.isAt(id, { x, y }) && !sketch.isSplineHandlePoint(id) && !frames.has(id)) return id;
+			if (this.isAt(id, { x, y }) && !other(id) && !sketch.isSplineHandlePoint(id) && !frames.has(id)) return id;
 		}
 		const { id } = sketch.addPoint({ x, y });
-		if (Math.abs(x) <= near && Math.abs(y) <= near) sketch.addOriginCoincidentConstraint(id);
+		if (atOrigin && !moves) sketch.addOriginCoincidentConstraint(id);
 		return id;
 	}
 
@@ -775,7 +780,7 @@ export class SketchBuilder {
 		const { sketch } = this;
 		const constraint = this.dimension(ref);
 		if (constraint.isReference) throw new Error(`${constraint.id} only measures: other constraints set it.`);
-		const { value } = this.size(expression, 'expression');
+		const { value } = this.dimensionValue(constraint, expression);
 		const { rejected } = this.attempt(() =>
 			sketch.updateDimensionalConstraint(constraint.id, expression as SketchValue) ? constraint : null
 		);
@@ -784,6 +789,14 @@ export class SketchBuilder {
 			throw new Error(
 				`${constraint.id} cannot be ${String(expression)}: the other constraints do not allow it.${rejected ? describeConflict(sketch, rejected) : ''}`
 			);
+	}
+
+	/** What a dimension is to be. Parameters may take a coordinate to zero, or across its axis. */
+	private dimensionValue(constraint: IConstraint, expression: unknown): Amount {
+		const amount = this.amount(expression, 'expression');
+		return amount.follows && allowsDimensionValue(constraint, amount.value, amount.expression)
+			? amount
+			: this.size(expression, 'expression');
 	}
 
 	/** What a dimension reads. One that shows a diameter keeps the radius. */

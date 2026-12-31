@@ -362,6 +362,37 @@ describe('agent modifications', () => {
 		assert.match(cut.notes[0], /no longer hold: distance/);
 	});
 
+	it('has coordinates follow a parameter to zero and across the axes, while sizes stay positive', async () => {
+		const { sketch, edit } = setup();
+		const { names } = await edit([
+			{ op: 'set_parameter', name: 'turn', expression: 0 },
+			{
+				op: 'draw',
+				geometry: [
+					{ circle: { center: ['30 * cos(turn)', '30 * sin(turn)'], diameter: '10' }, as: 'c' },
+					{ point: ['turn', '-turn'], as: 'p' },
+					{ point: [0, 0], as: 'fixed' },
+				],
+			},
+		]);
+		const { centerId } = sketch.circles.get(names.c)!;
+		for (const turn of [90, 180, 200, 270, 0]) {
+			await edit([{ op: 'set_parameter', name: 'turn', expression: turn }]);
+			const { x, y } = sketch.points.get(centerId)!;
+			close(x, 30 * Math.cos((turn * Math.PI) / 180));
+			close(y, 30 * Math.sin((turn * Math.PI) / 180));
+			const p = sketch.points.get(names.p)!;
+			close(p.x, turn);
+			close(p.y, -turn);
+			const fixed = sketch.points.get(names.fixed)!;
+			assert.deepEqual([fixed.x, fixed.y], [0, 0]);
+		}
+		await assert.rejects(
+			edit([{ op: 'draw', geometry: [{ circle: { center: [0, 0], radius: 'turn' } }] }]),
+			/more than zero/
+		);
+	});
+
 	it('rounds corners with one radius that follows a parameter', async () => {
 		const { sketch, run, edit } = setup();
 		const { names } = await edit([

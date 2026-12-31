@@ -7,6 +7,7 @@ import type { DependencyInput, DependencyRule } from '../kernel/dependencyTypes'
 import { compileNativeConstraints, describeNativeConstraint } from './nativeConstraints';
 import { serializeConstraint } from './constraints/serialization';
 import { AngleConstraint } from './constraints/angle';
+import { DistanceConstraint } from './constraints/distance';
 import {
 	TangentLineCircleConstraint,
 	TangentCircleCircleConstraint,
@@ -62,6 +63,9 @@ export function isDependentDimension(
 		measurement.updateReferenceValue!(values, sketch);
 		measurement.isReference = false;
 		if (measurement instanceof AngleConstraint && !measurement.isSatisfied(values)) measurement.sign *= -1;
+		// It measures a length, and a coordinate can be on the other side of its axis.
+		if (measurement instanceof DistanceConstraint && measurement.isCoordinate && (candidate.value ?? 0) < 0)
+			measurement.targetDistance *= -1;
 		if (measurement.isSatisfied && !measurement.isSatisfied(values)) return false;
 		if (!indices.size) return true;
 		const all = [...hard, measurement];

@@ -1,6 +1,7 @@
 import { circlePair, makeCircleDimension } from './circleDimensions';
 import type { CircleDistanceMode } from '../math/circleDistance';
 import type { SketchDocument } from './sketch';
+import { allowsDimensionValue, dimensionExpression } from './dimensionValue';
 import { addConstraint, findConstraint, getRadial, isBuiltInLineId } from './constraintOperations';
 import { matchesEndpoints } from './constraintLinks';
 import { applyOffsetConstraintValue } from './offsetSync';
@@ -770,9 +771,10 @@ export function applyConstraintValueDirectly(
 	sketch: SketchDocument,
 	c: IConstraint,
 	newValue: number,
-	displayMode?: 'radius' | 'diameter'
+	displayMode?: 'radius' | 'diameter',
+	expression?: string
 ): boolean {
-	if (c.isReference || !isFinite(newValue) || newValue <= 0) return false;
+	if (c.isReference || !allowsDimensionValue(c, newValue, expression)) return false;
 
 	if (c instanceof DistanceConstraint || c instanceof PointToLineDistanceConstraint) {
 		c.targetDistance = newValue;
@@ -854,18 +856,14 @@ export function updateDimensionalConstraint(
 	if (typeof newValue === 'string') {
 		const trimmed = newValue.trim();
 		const evalRes = sketch.evaluateExpression(trimmed);
-		if (!evalRes.isValid || !evalRes.value || !isFinite(evalRes.value) || evalRes.value <= 0) {
-			return false;
-		}
+		if (!evalRes.isValid || evalRes.value === undefined) return false;
 		val = evalRes.value;
-		if (evalRes.referencedVars.length > 0 || isNaN(Number(trimmed.replace(',', '.')))) {
-			expr = trimmed;
-		}
+		expr = dimensionExpression(trimmed, evalRes.referencedVars);
 	} else {
-		if (!isFinite(newValue) || newValue <= 0) return false;
 		val = newValue;
 		expr = undefined;
 	}
+	if (!allowsDimensionValue(c, val, expr)) return false;
 
 	const offsetTransaction = c instanceof OffsetConstraint;
 	const offsetSnapshot = offsetTransaction ? sketch.takeSnapshot() : null;
@@ -879,9 +877,9 @@ export function updateDimensionalConstraint(
 				if (offsetTransaction) {
 					// Topology changes are part of the trial; validate only after the complete edit.
 					sketch.runSilentDerivedUpdate(() => {
-						applied = applyConstraintValueDirectly(sketch, c, val, displayMode);
+						applied = applyConstraintValueDirectly(sketch, c, val, displayMode, expr);
 					});
-				} else applied = applyConstraintValueDirectly(sketch, c, val, displayMode);
+				} else applied = applyConstraintValueDirectly(sketch, c, val, displayMode, expr);
 				if (!applied) return false;
 				c.expression = expr;
 				return true;
