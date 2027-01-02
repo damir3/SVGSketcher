@@ -287,11 +287,20 @@ export function canvasColorVariable(token: CanvasColorToken): string {
 	return `--canvas-${kebabCase(token)}`;
 }
 
+/** The arrow of lists, as a CSS image: an image cannot take its color from the page. */
+function selectArrow(color: string): string {
+	const svg =
+		`<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='${color}' stroke-width='1.5'>` +
+		`<path d='m.9.6 4.1 4.1L9.1.6'/></svg>`;
+	return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
 /** All CSS custom properties defined by a theme. */
 export function themeCssVariables(theme: Theme): Record<string, string> {
 	const vars: Record<string, string> = {};
 	for (const [token, value] of Object.entries(theme.ui)) vars[`--${token}`] = value;
 	for (const token of CANVAS_COLOR_TOKENS) vars[canvasColorVariable(token)] = theme.canvas[token];
+	vars['--select-arrow'] = selectArrow(theme.ui['text-primary']);
 	return vars;
 }
 

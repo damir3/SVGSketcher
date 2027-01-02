@@ -101,7 +101,7 @@ export function renderTextCardHtml(
 		<div class="pattern-param-row">
 			<span class="pattern-param-label">Font</span>
 			<div style="display: flex; align-items: center; gap: 4px;">
-				<select id="text-tool-select-font" class="seg-btn" style="border: 1px solid var(--border-color); border-radius: 4px; padding: 3px 6px; font-size: 10.5px; background: var(--bg-surface-elevated); color: var(--text-primary); cursor: pointer; max-width: 145px;">
+				<select id="text-tool-select-font" class="seg-btn" style="border: 1px solid var(--border-color); border-radius: 4px; padding: 3px 22px 3px 6px; font-size: 10.5px; background: var(--select-arrow) right 7px center no-repeat var(--bg-surface-elevated); color: var(--text-primary); cursor: pointer; max-width: 145px;">
 					${renderMissingFontOption(data)}
 					${AVAILABLE_FONTS.map(
 						f => `<option value="${f.id}" ${data.fontFamily === f.id ? 'selected' : ''}>${f.name}</option>`

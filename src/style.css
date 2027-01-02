@@ -24,6 +24,15 @@ textarea {
 	user-select: text;
 }
 
+/* The browser's own arrow touches the border. Rules for lists leave 22px for this one on the right. */
+select {
+	appearance: none;
+	background-image: var(--select-arrow);
+	background-position: right 7px center;
+	background-repeat: no-repeat;
+	text-overflow: ellipsis;
+}
+
 html,
 body {
 	width: 100vw;
@@ -1786,9 +1795,10 @@ body {
 
 .leader-popup .tool-popup-input-wrapper select {
 	width: 149px;
+	padding-right: 22px;
 	border: 0;
 	outline: none;
-	background: var(--bg-surface);
+	background-color: var(--bg-surface);
 	color: var(--text-primary);
 	font-family: inherit;
 	font-size: 13px;
@@ -2481,6 +2491,10 @@ textarea.pattern-num-input {
 	text-align: left;
 }
 
+select.pattern-num-input {
+	padding-right: 22px;
+}
+
 .pattern-text-input::placeholder {
 	color: var(--text-muted);
 	font-weight: 400;
@@ -2580,9 +2594,13 @@ textarea.pattern-num-input {
 	padding: 6px 8px;
 	border: 1px solid var(--border-color);
 	border-radius: 6px;
-	background: var(--bg-surface);
+	background-color: var(--bg-surface);
 	color: inherit;
 	font: inherit;
+}
+
+.svg-export-row select {
+	padding-right: 22px;
 }
 
 .svg-export-row input[type="text"] {
@@ -3356,7 +3374,7 @@ textarea.pattern-num-input {
 }
 
 .trace-select {
-	padding: 4px 8px;
+	padding: 4px 22px 4px 8px;
 	border: 1px solid var(--border-strong);
 	border-radius: 5px;
 	background-color: var(--bg-surface);
