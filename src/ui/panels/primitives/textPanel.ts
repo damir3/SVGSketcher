@@ -3,6 +3,7 @@ import type { SketchText } from '../../../model/primitives/text';
 import { getToolIcon } from '../tools/iconProvider';
 import {
 	AVAILABLE_FONTS,
+	getLoadedFont,
 	loadFontFromFile,
 	isLocalFontAccessSupported,
 	querySystemFonts,
@@ -44,6 +45,13 @@ export function escapeHtml(str: string): string {
 
 function renderSegIconBtn(attrs: string, active: boolean, title: string, iconName: string, padX = 12): string {
 	return `<button type="button" ${attrs} title="${title}" aria-label="${title}" aria-pressed="${active}" class="seg-btn ${active ? 'active' : ''}" style="padding: 0 ${padX}px;">${getToolIcon(iconName)}</button>`;
+}
+
+/** The font of the text if the list does not have it, so that the list does not show another one as chosen. */
+function renderMissingFontOption({ fontFamily, bold, italic }: TextCardData): string {
+	if (AVAILABLE_FONTS.some(font => font.id === fontFamily)) return '';
+	const note = getLoadedFont(fontFamily, bold, italic) ? '' : ' (not loaded)';
+	return `<option value="${escapeHtml(fontFamily)}" selected>${escapeHtml(fontFamily)}${note}</option>`;
 }
 
 export function renderTextCardHtml(
@@ -94,10 +102,11 @@ export function renderTextCardHtml(
 			<span class="pattern-param-label">Font</span>
 			<div style="display: flex; align-items: center; gap: 4px;">
 				<select id="text-tool-select-font" class="seg-btn" style="border: 1px solid var(--border-color); border-radius: 4px; padding: 3px 6px; font-size: 10.5px; background: var(--bg-surface-elevated); color: var(--text-primary); cursor: pointer; max-width: 145px;">
+					${renderMissingFontOption(data)}
 					${AVAILABLE_FONTS.map(
 						f => `<option value="${f.id}" ${data.fontFamily === f.id ? 'selected' : ''}>${f.name}</option>`
 					).join('')}
-					${isLocalFontAccessSupported() ? `<option value="__scan_local_fonts__">+ Scan System Fonts...</option>` : ''}
+					${isLocalFontAccessSupported() ? `<option value="__scan_local_fonts__">+ Scan System Fonts…</option>` : ''}
 				</select>
 				<button type="button" id="text-tool-btn-loadfont" class="seg-btn" title="Load custom font file (.ttf, .otf, .woff)" style="padding: 3px 6px; font-size: 11px;">📁</button>
 				<input type="file" id="text-tool-file-font" accept=".ttf,.otf,.woff" style="display: none;" />

@@ -4,7 +4,7 @@ import type { IInspectable, ISidebarPanel } from '../../ui/panels/inspector/type
 import { TextInspectorPanel } from '../../ui/panels/primitives/textPanel';
 import { createSvgElement, createSvgGizmoCircle, createSvgGizmoDashedLine } from '../../canvas/svg';
 import { TEXT_ROTATION_HANDLE_DISTANCE_PX } from '../../canvas/distances';
-import { getFontSync, loadFontAsync } from '../../canvas/fonts';
+import { getFontSync, loadFontAsync, requestFont } from '../../canvas/fonts';
 import { generateTextSvgPathData } from '../../math/textPath';
 
 export type TextPathTargetType = 'line' | 'circle' | 'arc' | 'ellipse' | 'elliptical_arc' | 'spline';
@@ -223,6 +223,7 @@ export class SketchText implements IInspectable {
 		const { sketch, viewport, targetGroup, isSelected, color, showGizmos } = opts;
 		const hScreen = Math.max(1, this.height * viewport.zoom);
 		const fontFam = this.fontFamily || 'Arial, sans-serif';
+		requestFont(this.fontFamily, this.bold, this.italic);
 		const gizmos: TextRenderGizmos = {};
 
 		if (this.mode === 'text') {

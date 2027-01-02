@@ -140,7 +140,7 @@ With `--headless`, the server keeps the sketch itself, and no SVG Sketcher tab i
 node mcp/dist/svg-sketcher-mcp.mjs --headless samples/chainring.svg --root samples
 ```
 
-The agent has the same tools, except `screenshot`, and it gets no picture of an edit that it tries. It cannot place image files, or draw dimensions in an exported SVG. Only `save_copy` keeps its work: what is in no file is lost when the server stops. The server may read the file you name even if it is not in a `--root` folder. Source builds use Arial, Times New Roman and Courier New. The npm archive uses Liberation Sans, Serif and Mono for those families, so letter outlines can differ. In an SVG, any other font is replaced by Arial. In a DXF, text in it is left out. The agent is told in both cases.
+The agent has the same tools, except `screenshot`, and it gets no picture of an edit that it tries. It cannot place image files, or draw dimensions in an exported SVG. Only `save_copy` keeps its work: what is in no file is lost when the server stops. The server may read the file you name even if it is not in a `--root` folder. For Arial, Times New Roman and Courier New, the server uses Liberation Sans, Serif and Mono, so letter outlines can differ from those of the fonts on your computer. In an SVG, any other font is replaced by Liberation Sans. In a DXF, text in it is left out. The agent is told in both cases.
 
 The build copies the geometry kernel into the server. After `npm run build:kernel`, build the server again. Without a kernel it is built for work with a tab only.
 

@@ -19,7 +19,7 @@ First time setting up the project? See [Prerequisites](#prerequisites).
 ## Features
 
 - **Drawing.** Create points, lines, rectangles, regular polygons, circles, arcs, ellipses, elliptical arcs, and straight or curved slots. Start a line at its midpoint, round a rectangle’s corners, or construct a circle tangent to two or three lines.
-- **Splines and text.** Draw a spline through fit points or shape it with a control polygon. Place text in a box or along a path.
+- **Splines and text.** Draw a spline through fit points or shape it with a control polygon. Place text in a box or along a path. Liberation Sans, a free counterpart of Arial, comes with the editor. [Other fonts](#fonts) come from your computer.
 - **Editing.** Trim, extend, or break curves. Add fillets and chamfers, or offset a connected chain on one or both sides. Use **Transform / Copy** to move, rotate, or scale a selection while optionally keeping the original.
 - **Patterns and symmetry.** Mirror geometry or repeat it in a circular or rectangular pattern. Suppress individual copies to leave gaps in a pattern.
 - **Constraints.** Fix geometry, join points, or attach a point to a curve or midpoint. Constrain orientation, parallelism, perpendicularity, collinearity, tangency, concentricity, symmetry, and equal lengths or radii. Use the axes and origin as references.
@@ -111,6 +111,14 @@ For a common tangent, click near the desired contact on the first circle, then h
 With **Dimension**, pick the outlines of two circles or circular arcs to measure the distance between their centers. For two circles, move near the line of centers in the gap to measure clearance, or past either center to measure the outside span. Move away from the gap between the centers for center distance. Press Tab or Shift+Tab to cycle through the available measurements and keep your choice while placing the label. Click to place it.
 
 Touching and intersecting circles have no positive gap. For nested circles, measure the clearance on the narrow side or dimension the outer circle directly for its diameter. Concentric circles and arcs keep their radial distance dimension.
+
+### Fonts
+
+Text uses Liberation Sans unless you choose another font. Its letters are as wide as those of Arial, and drawings that ask for Arial get it.
+
+For any other font, such as Times New Roman, choose **Scan System Fonts…** in the font list of a text. The browser asks once for access to the fonts on your computer. This works in Chrome and Edge. In other browsers, load a font file with the button beside the list.
+
+A drawing keeps the name of the font, not the font itself. When you open a drawing whose font is not loaded, a message names the font. Until you load it, exports have that text in Liberation Sans in an SVG and leave it out of a DXF.
 
 ### Dimension text
 
@@ -213,7 +221,7 @@ More in the guides to the [Rust kernel](./docs/rust-kernel.md), the [benchmarks]
 
 ## License
 
-The SVG Sketcher editor remains under [Apache License 2.0](./LICENSE). Bundled third-party components retain their own licenses.
+The SVG Sketcher editor remains under [Apache License 2.0](./LICENSE). Bundled third-party components retain their own licenses. Liberation Sans is under the [SIL Open Font License](./public/fonts/Liberation-OFL.txt).
 
 The [MCP server](./mcp/LICENSE) and [agent skill](./skills/svg-sketcher/LICENSE) are source available under the MirCAD Agent Tools License 1.0 (MATL-1.0).
 

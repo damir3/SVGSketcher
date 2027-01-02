@@ -36,9 +36,9 @@ export function textFonts(): Record<string, opentype.Font> {
 	});
 	const fonts: Record<string, opentype.Font> = { synthetic };
 	for (const [key, file] of [
-		['arial', 'Arial.ttf'],
-		['times', 'TimesNewRoman.ttf'],
-		['courier', 'CourierNew.ttf'],
+		['regular', 'LiberationSans-Regular.ttf'],
+		['bold', 'LiberationSans-Bold.ttf'],
+		['italic', 'LiberationSans-Italic.ttf'],
 	]) {
 		const data = readFileSync(new URL(`../../public/fonts/${file}`, import.meta.url));
 		fonts[key] = ot.parse(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
@@ -70,7 +70,7 @@ export function textGeometryScenes() {
 							font: 'synthetic',
 							options: { ...base, alignment, verticalAlignment, flipHorizontal, flipVertical, coordSystem },
 						});
-	for (const font of ['arial', 'times', 'courier'])
+	for (const font of ['regular', 'bold', 'italic'])
 		for (const alignment of ['left', 'center', 'right'] as const)
 			for (const flip of [false, true])
 				scenes.push({
@@ -113,7 +113,7 @@ export function textGeometryScenes() {
 		for (const flip of [false, true])
 			scenes.push({
 				name: `curve/${c.curve.id}/${flip}`,
-				font: i % 2 ? 'arial' : 'synthetic',
+				font: i % 2 ? 'regular' : 'synthetic',
 				options: {
 					...base,
 					mode: 'text_on_path',

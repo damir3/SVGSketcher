@@ -6,10 +6,14 @@ export interface FontInfo {
 	family: string;
 }
 
+/**
+ * The only family that comes with the app is Liberation Sans. Its letters are as wide as those of Arial, and drawings name it so.
+ * All other families are those of the computer, or of files that the user opens.
+ */
+const BUNDLED_FONT = 'Arial';
+
 export const AVAILABLE_FONTS: FontInfo[] = [
-	{ id: 'Arial', name: 'Arial (Sans-Serif)', family: 'Arial, sans-serif' },
-	{ id: 'Times New Roman', name: 'Times New Roman (Serif)', family: '"Times New Roman", serif' },
-	{ id: 'Courier New', name: 'Courier New (Monospace)', family: '"Courier New", monospace' },
+	{ id: BUNDLED_FONT, name: 'Liberation Sans (Arial)', family: '"Liberation Sans", Arial, sans-serif' },
 ];
 
 const fontCache = new Map<string, opentype.Font>();
@@ -20,16 +24,13 @@ const FONT_STYLES = [
 	[true, true],
 ] as const;
 
-function getFontFileName(family: string, bold: boolean, italic: boolean): string {
-	const fam = family.toLowerCase();
-	const base = fam.includes('times') ? 'TimesNewRoman' : fam.includes('courier') ? 'CourierNew' : 'Arial';
-	const suffix = bold && italic ? '-BoldItalic' : bold ? '-Bold' : italic ? '-Italic' : '';
-	return `${base}${suffix}.ttf`;
+function getFontFileName(bold: boolean, italic: boolean): string {
+	return `LiberationSans-${`${bold ? 'Bold' : ''}${italic ? 'Italic' : ''}` || 'Regular'}.ttf`;
 }
 
 /** Whether the app itself serves the family, rather than another in its place. */
 function isBundled(family: string): boolean {
-	return ['arial', 'times new roman', 'courier new'].includes(family.toLowerCase());
+	return ['arial', 'liberation sans'].includes(family.toLowerCase());
 }
 
 function getCacheKey(family: string, bold: boolean, italic: boolean): string {
@@ -57,6 +58,8 @@ export function getFontSync(family = 'Arial', bold = false, italic = false): ope
 		return fontCache.get(key)!;
 	}
 
+	if (!isBundled(family)) return getFontSync(BUNDLED_FONT, bold, italic);
+
 	// If in Node.js environment
 	const proc = (globalThis as any).process;
 	if (typeof proc !== 'undefined' && Boolean(proc?.versions?.node)) {
@@ -64,7 +67,7 @@ export function getFontSync(family = 'Arial', bold = false, italic = false): ope
 			const fs = proc?.getBuiltinModule?.('fs') ?? proc?.mainModule?.require?.('fs');
 			const path = proc?.getBuiltinModule?.('path') ?? proc?.mainModule?.require?.('path');
 			if (fs && path) {
-				const filename = getFontFileName(family, bold, italic);
+				const filename = getFontFileName(bold, italic);
 				const fullPath = path.join(proc?.cwd?.() || '.', 'public/fonts', filename);
 				if (fs.existsSync(fullPath)) {
 					const buf = fs.readFileSync(fullPath);
@@ -114,12 +117,12 @@ async function loadFont(family: string, bold: boolean, italic: boolean): Promise
 	const key = getCacheKey(family, bold, italic);
 	const proc = (globalThis as any).process;
 	const isNode = typeof proc !== 'undefined' && Boolean(proc?.versions?.node);
-	if (isNode) {
+	if (isNode && isBundled(family)) {
 		const font = getFontSync(family, bold, italic);
 		if (font) return font;
 	}
 
-	const filename = getFontFileName(family, bold, italic);
+	const filename = getFontFileName(bold, italic);
 
 	if (!isNode && isBundled(family) && typeof window !== 'undefined' && typeof fetch === 'function') {
 		try {
@@ -151,7 +154,7 @@ export async function loadFontFromFile(file: File | Blob, nameHint?: string): Pr
 	const buffer = await file.arrayBuffer();
 	const font = parseFontBuffer(buffer);
 	const familyName =
-		(font.names.fontFamily && (font.names.fontFamily.en || Object.values(font.names.fontFamily)[0])) ||
+		font.getEnglishName('fontFamily') ||
 		nameHint ||
 		(typeof File !== 'undefined' && file instanceof File ? file.name.replace(/\.[^/.]+$/, '') : 'Custom Font');
 
@@ -185,6 +188,7 @@ export async function querySystemFonts(): Promise<FontInfo[]> {
 		throw new Error('Local Font Access API is not supported in this browser.');
 	}
 	const fonts: any[] = await (window as any).queryLocalFonts();
+	askedInVain.clear();
 	const added: FontInfo[] = [];
 	const seen = new Set<string>();
 
@@ -205,18 +209,50 @@ export async function querySystemFonts(): Promise<FontInfo[]> {
 	}
 
 	if (added.length > 0) {
-		const standard = ['Arial', 'Times New Roman', 'Courier New'];
-		AVAILABLE_FONTS.sort((a, b) => {
-			const aStd = standard.indexOf(a.id);
-			const bStd = standard.indexOf(b.id);
-			if (aStd !== -1 && bStd !== -1) return aStd - bStd;
-			if (aStd !== -1) return -1;
-			if (bStd !== -1) return 1;
-			return a.name.localeCompare(b.name);
-		});
+		const isOther = ({ id }: FontInfo) => Number(id !== BUNDLED_FONT);
+		AVAILABLE_FONTS.sort((a, b) => isOther(a) - isOther(b) || a.name.localeCompare(b.name));
 	}
 
+	// Texts drawn in another font ask for their own again.
+	onFontLoadedCallback?.();
 	return added;
+}
+
+/** Whether the user has let the page read the fonts of the computer. Asking does not open the browser's question. */
+async function canReadSystemFonts(): Promise<boolean> {
+	if (!isLocalFontAccessSupported()) return false;
+	try {
+		return (await navigator.permissions.query({ name: 'local-fonts' as PermissionName })).state === 'granted';
+	} catch {
+		return false;
+	}
+}
+
+/** Fonts that texts have asked for: once each, until the page gets access to the fonts of the computer. */
+const askedInVain = new Set<string>();
+
+/** Loads the font of a text that is drawn in another one meanwhile, if that needs no question to the user. */
+export function requestFont(family: string, bold: boolean, italic: boolean): void {
+	const key = getCacheKey(family, bold, italic);
+	if (fontCache.has(key) || askedInVain.has(key)) return;
+	askedInVain.add(key);
+	void loadIfAllowed(family, bold, italic);
+}
+
+async function loadIfAllowed(family: string, bold: boolean, italic: boolean): Promise<opentype.Font | null> {
+	return isBundled(family) || (await canReadSystemFonts()) ? loadFontAsync(family, bold, italic) : null;
+}
+
+/** Loads the fonts of texts as far as that needs no question to the user, and gives the families that are not here. */
+export async function findMissingFonts(
+	texts: Iterable<{ fontFamily: string; bold: boolean; italic: boolean }>
+): Promise<string[]> {
+	const missing = await Promise.all(
+		Array.from(texts, async ({ fontFamily, bold, italic }) =>
+			getLoadedFont(fontFamily, bold, italic) || (await loadIfAllowed(fontFamily, bold, italic)) ? [] : [fontFamily]
+		)
+	);
+	return [...new Set(missing.flat())];
 }
 
 type SystemFontFace = { family: string; style?: string };
@@ -265,10 +301,9 @@ export async function loadSystemFontBlob(family: string, bold = false, italic = 
 }
 
 /**
- * Preload standard fonts on app startup.
+ * Loads the font of the app on startup, and lists those of the computer if the user has allowed that before.
  */
 export async function preloadFonts(): Promise<void> {
-	await Promise.all(
-		['Arial', 'Times New Roman', 'Courier New'].flatMap(fam => FONT_STYLES.map(([b, i]) => loadFontAsync(fam, b, i)))
-	);
+	await Promise.all(FONT_STYLES.map(([b, i]) => loadFontAsync(BUNDLED_FONT, b, i)));
+	if (await canReadSystemFonts()) await querySystemFonts().catch(() => []);
 }

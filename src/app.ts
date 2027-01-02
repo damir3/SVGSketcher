@@ -37,7 +37,7 @@ import { fileNameField, type SavedFile, saveFile, toFileName, writeFile } from '
 import { ICONS } from './ui/icons';
 import { setupGridToggle } from './ui/gridToggle';
 import { setToolIconProvider } from './ui/panels/tools/iconProvider';
-import { preloadFonts, setOnFontLoaded } from './canvas/fonts';
+import { findMissingFonts, isLocalFontAccessSupported, preloadFonts, setOnFontLoaded } from './canvas/fonts';
 import { initializeGeometryKernel } from './kernel/browser';
 import { cycleTheme, getNextTheme, initTheme, onThemeChange } from './theme/themeController';
 import { initPreferences, isToolEnabled } from './settings/preferences';
@@ -985,8 +985,22 @@ function initApp(options: SketcherOptions): void {
 		const notes = Array.from(sketch.images.values()).some(image => !image.objectUrl)
 			? ['Use Replace Image to relink its images.']
 			: [];
-		showToast(notes.length ? `Opened: ${fileName}. ${notes[0]}` : `Opened: ${fileName}`);
+		const message = notes.length ? `Opened: ${fileName}. ${notes[0]}` : `Opened: ${fileName}`;
+		showToast(message);
+		void reportMissingFonts(message);
 		return { notes };
+	}
+
+	/** Adds to the message about an opened file which fonts its texts are shown without. */
+	async function reportMissingFonts(message: string): Promise<void> {
+		const request = loadRequest;
+		const missing = await findMissingFonts(sketch.texts.values());
+		if (!missing.length || request !== loadRequest) return;
+		const where = isLocalFontAccessSupported() ? 'scan the system fonts or load a font file' : 'load a font file';
+		showToast(
+			`${message.replace(/\.$/, '')}. Not loaded: ${missing.join(', ')}. To use the font, select the text and ${where}.`,
+			REFUSAL_TOAST_MS
+		);
 	}
 
 	function openContent(fileName: string, content: string): OpenResult {

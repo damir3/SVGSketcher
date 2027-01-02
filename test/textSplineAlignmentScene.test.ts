@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { getGeometryKernel } from '../src/kernel';
-import { loadFontFromFile, getFontSync } from '../src/canvas/fonts';
+import { getFontSync } from '../src/canvas/fonts';
 import { SketchDocument } from '../src/model/sketch';
 import { generateTextSvgPathData } from '../src/math/textPath';
 import { prepareTextGlyphs } from '../src/math/textGlyphs';
@@ -14,8 +14,6 @@ const snapshot = JSON.parse(svg.match(/<!\[CDATA\[([\s\S]*?)\]\]>/)![1]).snapsho
 
 test('the imported wave spline renders the complete right-aligned bilingual text', async () => {
 	const previousDocument = globalThis.document;
-	const fontBytes = readFileSync(new URL('../public/fonts/Arial.ttf', import.meta.url));
-	await loadFontFromFile(new Blob([fontBytes]));
 	const font = getFontSync('Arial')!;
 	assert.ok(font);
 	const sketch = new SketchDocument();

@@ -151,7 +151,7 @@ const simple: TextGeometryInput = {
 };
 test('below placement touches the capital line for real fonts and both coordinate systems', () => {
 	const line = { id: 'cap-line', type: 'segment' as const, p1: new Vec2(0, 0), p2: new Vec2(100, 0) };
-	for (const font of [fonts.arial, fonts.times, fonts.courier])
+	for (const font of [fonts.regular, fonts.bold, fonts.italic])
 		for (const height of [3, 10])
 			for (const flipHorizontal of [false, true])
 				for (const flipVertical of [false, true])

@@ -22,4 +22,4 @@ Personal use, internal business use, paid design work and sales of the resulting
 
 For commercial licensing, contact [Damir Sagidullin](mailto:damir3@gmail.com).
 
-The SVG Sketcher editor remains under Apache 2.0. See `dist/LICENSE-APACHE-2.0` and `dist/THIRD-PARTY-NOTICES.txt` for bundled components. Headless text uses Liberation Sans, Serif and Mono from [@pages-js/fonts](https://www.npmjs.com/package/@pages-js/fonts) under the SIL Open Font License in `dist/headless/fonts/Liberation-OFL.txt`. Letter outlines can differ from the browser editor.
+The SVG Sketcher editor remains under Apache 2.0. See `dist/LICENSE-APACHE-2.0` and `dist/THIRD-PARTY-NOTICES.txt` for bundled components. Headless text uses Liberation Sans, Serif and Mono from [@pages-js/fonts](https://www.npmjs.com/package/@pages-js/fonts) under the SIL Open Font License in `dist/headless/fonts/Liberation-OFL.txt`. The browser editor has only Liberation Sans and takes other fonts from the computer, so letter outlines can differ.

@@ -46,7 +46,11 @@ async function buildHeadless(folder) {
 	const outdir = join(folder, 'headless');
 	await build({ ...options, entryPoints: ['headless/host.ts'], outdir, plugins: [headlessPlugin] });
 	copyFileSync(kernel.wasm, join(outdir, 'sketcher.wasm'));
-	if (!packing) cpSync(join(app, 'public/fonts'), join(outdir, 'fonts'), { recursive: true });
+	const fonts = join(root, 'node_modules/@pages-js/fonts/fonts');
+	rmSync(join(outdir, 'fonts'), { recursive: true, force: true });
+	for (const file of readdirSync(fonts)) {
+		if (file.startsWith('Liberation')) cpSync(join(fonts, file), join(outdir, 'fonts', file));
+	}
 }
 
 /** The npm package has no runtime dependencies. Ship notices for the libraries in the two bundles. */
@@ -55,10 +59,6 @@ function packageFiles() {
 	copyFileSync(join(app, 'LICENSE'), join(dist, 'LICENSE-APACHE-2.0'));
 	for (const file of ['skills/svg-sketcher/SKILL.md', 'skills/svg-sketcher/LICENSE']) {
 		cpSync(join(app, file), join(dist, file));
-	}
-	const fonts = join(root, 'node_modules/@pages-js/fonts/fonts');
-	for (const file of readdirSync(fonts)) {
-		if (file.startsWith('Liberation')) cpSync(join(fonts, file), join(dist, 'headless/fonts', file));
 	}
 	const libraries = ['@modelcontextprotocol/server', '@modelcontextprotocol/core', '@opentelemetry/api', '@xmldom/xmldom', 'ws', 'zod', 'opentype.js'];
 	const notices = libraries.map(name => {
